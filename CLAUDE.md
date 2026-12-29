@@ -10,6 +10,7 @@ que estiver trabalhando.
 ```bash
 python3 -m linha.intake pedidos/<servico>.yaml   # valida um pedido
 python3 -m unittest discover -s linha/tests -t . # testes da linha
+moldes/src/verificar.sh                          # todas as verificações do molde
 ```
 
 ## Regras
@@ -34,5 +35,7 @@ python3 -m unittest discover -s linha/tests -t . # testes da linha
   Código (nomes, módulos, comentários) em inglês.
 - Arquitetura hexagonal: `domain` não importa bibliotecas externas nem faz
   entrada e saída, `application` define as portas e `adapters` as implementa.
+- Tabela com dados de clientes segue o roteiro de `moldes/src/README.md`, na seção
+  "Separação entre clientes".
 - Peça avaliação da Patricia ao tocar em autenticação, permissões, pagamento,
   dados pessoais, migration destrutiva ou nas travas da fábrica.
