@@ -69,6 +69,16 @@ parar, `linha/README.md` explica o motivo e o que fazer.
 - Nada chega ao PR sem passar por testes, busca de segredos, cenários reservados e duas
   revisões.
 
+### Segredos
+
+- Cada segredo é um arquivo fora do repositório, entregue só a quem precisa. Fora do ambiente
+  local, o serviço não inicia se ele vier por variável de ambiente.
+- A busca por segredos roda antes de cada commit e no CI, em todo o histórico. Ligue uma vez:
+  `git config core.hooksPath .githooks`.
+- Logs mascaram os valores, e todo segredo tem uso e troca documentados.
+- Vazou? Revogue primeiro. O passo a passo está em `moldes/src/SEGREDOS.md`, e as fontes, em
+  `docs/decisoes/0012-segredos.md`.
+
 Os limites conhecidos estão em `docs/decisoes/0009-oficina-restrita.md` e
 `docs/decisoes/0010-linha-e-porteiro.md`.
 

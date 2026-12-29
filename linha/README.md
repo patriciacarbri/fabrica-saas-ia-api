@@ -8,7 +8,9 @@ plugin, IA ou pessoa: as regras são as mesmas.
 
 1. `pip install --require-hashes -r linha/requirements.txt`, com Python 3.13.
 2. A pasta da ferramenta que você vai usar: veja `oficina/README.md`.
-3. `gh auth status` deve mostrar a sua conta. A ferramenta nunca recebe esse acesso.
+3. `git config core.hooksPath .githooks`, na fábrica e em cada serviço: procura segredos antes de
+   cada commit.
+4. `gh auth status` deve mostrar a sua conta. A ferramenta nunca recebe esse acesso.
 
 ## Usar
 

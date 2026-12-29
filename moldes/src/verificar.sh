@@ -30,11 +30,6 @@ client_is_current() {
     diff -u frontend/src/services/api-schema.d.ts "$logs/schema.d.ts"
 }
 
-no_secrets() {
-  docker run --rm --network none -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 \
-    dir /repo --redact --no-banner
-}
-
 no_vulnerable_dependencies() {
   docker run --rm -v "$PWD:/repo:ro" ghcr.io/google/osv-scanner:v2.8.1 scan source \
     --lockfile /repo/backend/uv.lock --lockfile /repo/frontend/package-lock.json
@@ -73,7 +68,7 @@ check backend-testes backend pytest
 check contrato-atualizado contract_is_current
 check cliente-atualizado client_is_current
 check contrato-compativel contract_is_compatible
-check segredos no_secrets
+check segredos ./segredos.sh
 check avisos-do-sonar ./avisos-sonar.sh
 check dependencias no_vulnerable_dependencies
 check frontend-tipos frontend npm run --silent types

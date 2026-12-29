@@ -19,7 +19,7 @@ Crie uma pasta **fora deste repositório e do serviço**, com:
 | `Dockerfile` | Instala a ferramenta. Começa com `ARG OFICINA` e `FROM ${OFICINA}`. Para instalar, pode usar `USER root`: na execução, isso não vale |
 | `comando.sh` | O que executar. Recebe a estação em `$ESTACAO` |
 | `rede` | Destinos permitidos, um por linha. Vazio significa sem rede |
-| `credenciais.env` | Opcional. Só se a ferramenta exigir. Use `chmod 600` |
+| `segredos/` | Opcional, só se a ferramenta exigir. Um arquivo por segredo |
 
 Dentro da oficina:
 
@@ -29,12 +29,25 @@ Dentro da oficina:
 | `/tarefa/esquema.json` | Formato da resposta, quando houver | leitura |
 | `/work` | O serviço | escrita só em `testes` e `construir` |
 | `/saida/resposta.json` | A resposta | escrita |
+| `/run/secrets/<nome>` | Os segredos da própria ferramenta | leitura |
 | `/opt/fabrica/check.sh` | Verificações para rodar antes de terminar | leitura |
 
 Se o terminal for interativo, a ferramenta também será.
 
-**Atenção:** quem está na oficina consegue ler `credenciais.env` e enviar o código da fatia aos
-destinos liberados. Libere só o indispensável, e use uma credencial exclusiva e limitada.
+Para guardar um segredo sem que ele passe pela tela, pelo histórico do terminal ou por uma
+conversa:
+
+```bash
+python3 -m linha.secret_store <pasta da ferramenta> <nome>
+```
+
+O programa pede o valor, grava só para o seu usuário e recusa pasta dentro de um repositório
+Git. Se a ferramenta só aceitar variável de ambiente, leia o arquivo no `comando.sh`.
+
+**Atenção:** quem está na oficina consegue ler os segredos da própria ferramenta e enviar dados
+aos destinos liberados. A linha recusa o trabalho se achar o segredo nos arquivos, mas não
+reconhece um valor disfarçado. Libere só o indispensável, e use um segredo exclusivo, com
+limite e prazo.
 
 ## Testar
 

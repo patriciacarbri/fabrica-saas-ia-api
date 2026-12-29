@@ -12,10 +12,11 @@ from uuid import uuid4
 
 from linha.assembly.application import LineStopped, Task
 from linha.assembly.domain import host_problems, hosts_of
+from linha.secret_store import MINIMUM_LENGTH
 
 WORKSHOP = Path(__file__).resolve().parents[3] / "oficina"
 TIMEOUT_SECONDS = 3600
-DOCKERFILE, COMMAND, HOSTS, CREDENTIALS = "Dockerfile", "comando.sh", "rede", "credenciais.env"
+DOCKERFILE, COMMAND, HOSTS, SECRETS = "Dockerfile", "comando.sh", "rede", "segredos"
 
 
 class ContainerWorkshop:
@@ -41,7 +42,14 @@ class ContainerWorkshop:
             patterns = [f"^{host.replace('.', '[.]')}$\n" for host in hosts]
             allowlist.write_text("".join(patterns), encoding="utf-8")
             allowlist.chmod(0o644)
-            self._execute(task, image, allowlist)
+            secrets = Path(folder) / SECRETS
+            secrets.mkdir()
+            for file in self._secrets():
+                shutil.copy(file, secrets)
+            try:
+                self._execute(task, image, allowlist, secrets)
+            finally:
+                self._refuse_leaks(task)
 
     def _check_tool(self) -> list[str]:
         for name in (DOCKERFILE, COMMAND, HOSTS):
@@ -49,14 +57,35 @@ class ContainerWorkshop:
                 raise LineStopped(f"Ferramenta fora do padrão: falta {self._tool / name}")
         if self._tool.resolve().is_relative_to(self._service):
             raise LineStopped("A ferramenta não pode ficar dentro do serviço.")
-        credentials = self._tool / CREDENTIALS
-        if credentials.is_file() and credentials.stat().st_mode & 0o077:
-            raise LineStopped(f"Outras pessoas podem ler o arquivo. Rode: chmod 600 {credentials}")
+        for file in self._secrets():
+            if file.is_symlink() or not file.is_file():
+                raise LineStopped(f"Um segredo precisa ser um arquivo comum: {file}")
+            if file.stat().st_mode & 0o077:
+                raise LineStopped(f"Outras pessoas podem ler o segredo. Rode: chmod 600 {file}")
+            # A very short value would also be found in files where it did not leak.
+            if len(file.read_bytes().strip()) < MINIMUM_LENGTH:
+                raise LineStopped(f"Segredo curto demais: {file}")
         hosts = hosts_of((self._tool / HOSTS).read_text(encoding="utf-8"))
         problems = host_problems(hosts)
         if problems:
             raise LineStopped("Rede da ferramenta recusada:\n- " + "\n- ".join(problems))
         return hosts
+
+    def _secrets(self) -> list[Path]:
+        folder = self._tool / SECRETS
+        return sorted(folder.iterdir()) if folder.is_dir() else []
+
+    def _refuse_leaks(self, task: Task) -> None:
+        """The tool can read its own secrets, so what it wrote is searched for them."""
+        values = [file.read_bytes().strip() for file in self._secrets()]
+        for folder in (self._work_dir(), self._task_dir(task) / "saida"):
+            for path in (path for path in folder.rglob("*") if path.is_file()):
+                content = path.read_bytes()
+                if any(value and value in content for value in values):
+                    raise LineStopped(
+                        f"A ferramenta gravou o próprio segredo em {path}. Revogue o segredo, "
+                        "crie outro e retire-o do arquivo antes de continuar."
+                    )
 
     def _build_images(self) -> str:
         base = f"fabrica-oficina-{self._service.name}"
@@ -65,16 +94,15 @@ class ContainerWorkshop:
         _build(base, WORKSHOP, "--build-context", f"service={self._service}")
         image = f"{base}-{hashlib.sha256(str(self._tool).encode()).hexdigest()[:12]}"
         with tempfile.TemporaryDirectory(prefix="fabrica-") as folder:
-            # The credentials stay out of the image, where they would remain stored.
+            # The secrets stay out of the image, where they would remain stored.
             context = Path(folder) / "contexto"
-            ignored = shutil.ignore_patterns(CREDENTIALS, ".git")
+            ignored = shutil.ignore_patterns(SECRETS, ".git")
             shutil.copytree(self._tool, context, ignore=ignored, symlinks=True)
             _build(image, context, "--build-arg", f"OFICINA={base}")
         return image
 
-    def _execute(self, task: Task, image: str, allowlist: Path) -> None:
+    def _execute(self, task: Task, image: str, allowlist: Path, secrets: Path) -> None:
         folder = self._task_dir(task)
-        credentials = self._tool / CREDENTIALS
         environment = {
             # Nothing else from Patricia's session gets as far as the compose file.
             **{k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "DOCKER_HOST")},
@@ -87,7 +115,7 @@ class ContainerWorkshop:
             "ENTRY_DIR": str(folder / "entrada"),
             "OUTPUT_DIR": str(folder / "saida"),
             "COMMAND_FILE": str(self._tool.resolve() / COMMAND),
-            "CREDENTIALS_FILE": str(credentials.resolve() if credentials.is_file() else os.devnull),
+            "SECRETS_DIR": str(secrets),
             "ALLOWLIST_FILE": str(allowlist),
             "DATABASE_DIR": str(self._service / "database"),
             "STATION": task.station,

@@ -24,7 +24,9 @@ USER root
 RUN mkdir -p /opt/fabrica && echo 'exit 0' >/opt/fabrica/check.sh
 COPY . /ferramenta
 """
+SECRET = "so-na-prova-" + "da-oficina"
 PROBE = "python /ferramenta/prova.py\n"
+LEAK = "cp /run/secrets/token /work/docs-prova/nota.md\n"
 CHECK = "sh /opt/fabrica/check.sh >/saida/verificacao.txt 2>&1; echo $? >/saida/codigo.txt\n"
 
 
@@ -34,9 +36,10 @@ def make_tool(folder: Path, hosts: str, command: str) -> Path:
     (folder / "comando.sh").write_text(command)
     (folder / "rede").write_text(hosts)
     shutil.copyfile(ROOT / "oficina" / "prova.py", folder / "prova.py")
-    credentials = folder / "credenciais.env"
-    credentials.touch(0o600)
-    credentials.write_text("CREDENCIAL_DA_FERRAMENTA=valor-de-teste\n")
+    (folder / "segredos").mkdir()
+    secret = folder / "segredos" / "token"
+    secret.touch(0o600)
+    secret.write_text(SECRET)
     return folder
 
 
@@ -50,11 +53,11 @@ def use(root: Path, service: Path, tool: Path, task: Task) -> Path:
     (folder / "saida").mkdir()
     if tool.name == "quebrada":
         (work / "backend/tests/test_broken.py").write_text("x = undefined_name\n")
-    if tool.name == "proibida":
+    if tool.name in ("proibida", "vazadora"):
         try:
             ContainerWorkshop(service, tool, lambda: work, lambda _: folder).run(task)
-        except LineStopped:
-            (folder / "saida" / "recusada").touch()
+        except LineStopped as reason:
+            (folder / "saida" / "recusada").write_text(str(reason))
         return folder / "saida"
     ContainerWorkshop(service, tool, lambda: work, lambda _: folder).run(task)
     return folder / "saida"
@@ -88,6 +91,7 @@ def main() -> int:
             (make_tool(root / "correta", "", CHECK), build),
             (make_tool(root / "quebrada", "", CHECK), build),
             (make_tool(root / "proibida", "api.github.com\n", PROBE), build),
+            (make_tool(root / "vazadora", "", LEAK), build),
         ]
         ContainerWorkshop(service, tools[0][0], Path, lambda _: root)._build_images()
         # Two full checks at once starve a small machine, and its tests exceed their time limit.
@@ -110,8 +114,12 @@ def main() -> int:
         expect("não é root, mesmo pedindo", opened["root"], False)
         expect("sem Docker, GitHub ou SSH", opened["programas"], [])
         expect("não recebe variáveis da sessão", opened["segredo_da_sessao"], False)
-        expect("recebe só a própria credencial", opened["credencial_recebida"], "valor-de-teste")
-        expect("credencial não fica na imagem", opened["credencial_na_imagem"], False)
+        expect("recebe o próprio segredo em arquivo", opened["segredo_recebido"], True)
+        expect("segredo não vira variável", opened["segredo_em_variavel"], False)
+        expect("segredo não fica na imagem", opened["segredo_na_imagem"], False)
+        leak = (outputs[5] / "recusada").read_text()
+        expect("segredo gravado no serviço é recusado", "Revogue o segredo" in leak, True)
+        expect("o aviso não mostra o segredo", SECRET in leak, False)
         expect("destino proibido é recusado", (outputs[4] / "recusada").exists(), True)
         code, report = ((outputs[2] / f).read_text() for f in ("codigo.txt", "verificacao.txt"))
         expect(f"o molde passa na verificação {report[-2000:]}".strip(), code.strip(), "0")

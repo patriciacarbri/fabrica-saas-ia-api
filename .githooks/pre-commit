@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ligue uma vez: git config core.hooksPath .githooks
+exec "$(git rev-parse --show-toplevel)/moldes/src/segredos.sh" --preparado "$(git rev-parse --show-toplevel)"

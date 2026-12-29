@@ -183,6 +183,9 @@ class GatekeeperTest(unittest.TestCase):
             Change("backend/src/x.pth", ADDED, "import tasks"),
             Change("backend/src/tasks/lib.so", ADDED),
             Change("backend/tests/run.sh", ADDED, "true"),
+            Change("docs/.env", ADDED),
+            Change("docs/servidor.pem", ADDED),
+            Change("docs/segredos/token.md", ADDED),
         ):
             with self.subTest(path=change.path, text=change.added_text):
                 self.assertTrue(inspect_changes([change]).refusals)
@@ -536,10 +539,12 @@ class ToolFolderTest(unittest.TestCase):
         (self.tool / "comando.sh").unlink()
         self.assert_refused("falta")
 
-    def test_refuses_readable_credentials_and_tool_inside_the_service(self) -> None:
+    def test_refuses_readable_secrets_and_tool_inside_the_service(self) -> None:
         self.assert_refused("dentro do serviço", self.tool.parent.resolve())
-        (self.tool / "credenciais.env").touch(0o644)
-        (self.tool / "credenciais.env").chmod(0o644)
+        secret = self.tool / "segredos" / "token"
+        secret.parent.mkdir()
+        secret.write_text("valor-de-teste-longo")
+        secret.chmod(0o644)
         self.assert_refused("chmod 600")
 
 
