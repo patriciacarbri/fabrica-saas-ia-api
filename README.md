@@ -72,6 +72,60 @@ parar, `linha/README.md` explica o motivo e o que fazer.
 Os limites conhecidos estão em `docs/decisoes/0009-oficina-restrita.md` e
 `docs/decisoes/0010-linha-e-porteiro.md`.
 
+## Princípios de engenharia
+
+Valem para a linha e para todo serviço que sai dela. Situação verificada no código em
+2026-12-29: ✅ atende, 🟡 atende em parte, ❌ ainda não atende.
+
+### 1. O caminho certo é o mais fácil
+
+Tipos que impedem estados inválidos, módulos profundos com interfaces claras e nenhum código
+morto ou API legada, para que agentes não copiem padrões errados.
+
+| Regra | Situação | Evidência ou lacuna |
+|---|---|---|
+| Tipagem que impede estados inválidos | 🟡 | O molde exige tipos no backend e usa TypeScript estrito. A linha não tem verificação de tipos e guarda o andamento da fatia em um dicionário livre |
+| Módulos profundos, interfaces claras | 🟡 | Domínio, portas e adaptadores separados. O cliente do frontend é gerado do contrato. Nada mede a profundidade |
+| Sem código morto nem API legada | 🟡 | Uma varredura pontual achou um campo sem uso, já removido. No CI, só imports e variáveis locais sem uso são acusados |
+
+### 2. Regras determinísticas
+
+Lints personalizados e limites de importação acusam o problema antes da execução. O código se
+regula, o resultado fica mais previsível e o consumo de tokens cai.
+
+| Regra | Situação | Evidência ou lacuna |
+|---|---|---|
+| Lints personalizados | 🟡 | Porteiro, `avisos-sonar.sh`, teste de rotas e teste de tabelas sem isolamento. O código da linha não passa por lint no CI |
+| Limites de importação | ❌ | A arquitetura hexagonal é só convenção: nada acusa um `domain` que importe o framework |
+| Menos consumo de tokens | ❌ | Não é medido |
+
+### 3. Teste do comportamento real
+
+Integração e ponta a ponta antes de testes unitários, mais testes baseados em propriedades,
+fuzzing e testes de mutação.
+
+| Regra | Situação | Evidência ou lacuna |
+|---|---|---|
+| Integração em primeiro lugar | 🟡 | No backend do molde, 44 dos 48 testes não são de domínio puro e usam a aplicação ou o PostgreSQL real. Os testes da linha usam, em boa parte, objetos simulados |
+| Ponta a ponta | 🟡 | Os cenários reservados usam o serviço no ar, por HTTP. Falta teste no navegador |
+| Baseados em propriedades | ❌ | Não há |
+| Fuzzing | ❌ | Não há |
+| Mutação | ❌ | Não há |
+
+### 4. Instruções para agentes só onde a máquina não alcança
+
+O arquivo de instruções, seja qual for o nome que a ferramenta use, contém apenas o que uma
+verificação determinística não consegue garantir. Cada instrução precisa de um benchmark que
+comprove melhora no resultado. Sem melhora comprovada, ela sai.
+
+| Regra | Situação | Evidência ou lacuna |
+|---|---|---|
+| Só o que a máquina não alcança | 🟡 | `CLAUDE.md` e os textos de `linha/assembly/tarefas/` são curtos, mas repetem regras que o porteiro já garante |
+| Benchmark que comprove melhora | ❌ | Não há. Depende das primeiras fatias reais |
+
+As lacunas estão em `docs/PROXIMOS_PASSOS.md`. Uma linha só muda para ✅ no PR que trouxer a
+verificação correspondente.
+
 ## Onde está cada coisa
 
 | Pasta | Conteúdo |

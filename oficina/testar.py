@@ -90,8 +90,14 @@ def main() -> int:
             (make_tool(root / "proibida", "api.github.com\n", PROBE), build),
         ]
         ContainerWorkshop(service, tools[0][0], Path, lambda _: root)._build_images()
-        with ThreadPoolExecutor(len(tools)) as pool:
-            outputs = list(pool.map(lambda pair: use(root, service, *pair), tools))
+        # Two full checks at once starve a small machine, and its tests exceed their time limit.
+        light = [pair for pair in tools if pair[0].name not in ("correta", "quebrada")]
+        heavy = [pair for pair in tools if pair not in light]
+        with ThreadPoolExecutor(len(light)) as pool:
+            results = pool.map(lambda pair: use(root, service, *pair), light)
+            done = dict(zip((tool.name for tool, _ in light), results, strict=True))
+        done |= {tool.name: use(root, service, tool, task) for tool, task in heavy}
+        outputs = [done[tool.name] for tool, _ in tools]
         opened, closed = (json.loads((o / "resposta.json").read_text()) for o in outputs[:2])
 
         expect("rede só alcança o que foi declarado", opened["rede"], ["example.com"])
