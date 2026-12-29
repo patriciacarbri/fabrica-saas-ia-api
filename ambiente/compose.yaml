@@ -1,0 +1,85 @@
+# Ambiente de uma execução do agente. Usado por linha/assembly, não à mão.
+# O agente só participa da rede "isolated", que não tem saída. A única porta para fora é o
+# proxy, que recusa tudo o que não está em proxy/allowlist.
+name: ${RUN_NAME:?}
+
+services:
+  agent:
+    image: ${AGENT_IMAGE:?}
+    user: "${HOST_UID:?}:${HOST_GID:?}"
+    networks: [isolated]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 1024
+    mem_limit: 6g
+    tmpfs:
+      - /tmp:mode=1777
+      - /home/agent:mode=1777
+    volumes:
+      - type: bind
+        source: ${WORK_DIR:?}
+        target: /work
+        read_only: ${WORK_READ_ONLY:-false}
+      - ${INPUT_DIR:?}:/input:ro
+      - ${SQUAD_DIR:?}:/opt/data-squad:ro
+    env_file:
+      - path: ${CREDENTIAL_FILE:?}
+        format: raw
+    environment:
+      FACTORY_ROLE: ${FACTORY_ROLE:?}
+      HTTPS_PROXY: http://proxy:8888
+      HTTP_PROXY: http://proxy:8888
+      NO_PROXY: localhost,127.0.0.1,db
+      SECRET_KEY: agent-only-not-a-secret
+      ALLOWED_HOSTS: localhost
+      PUBLIC_URL: http://localhost
+      DB_HOST: db
+      DB_NAME: app
+      DB_USER: app_user
+      DB_PASSWORD: agent-only
+      DB_OWNER_USER: app_owner
+      DB_OWNER_PASSWORD: agent-only
+      DB_APP_ROLE: app_user
+      EMAIL_HOST: localhost
+      DEFAULT_FROM_EMAIL: nao-responda@localhost
+    depends_on:
+      db: { condition: service_healthy }
+      proxy: { condition: service_healthy }
+
+  db:
+    image: postgres:18-alpine
+    networks: [isolated]
+    tmpfs: [/var/lib/postgresql]
+    environment:
+      POSTGRES_PASSWORD: agent-only
+      DB_NAME: app
+      DB_OWNER_PASSWORD: agent-only
+      DB_APP_PASSWORD: agent-only
+      ALLOW_TEST_DATABASE: "true"
+    volumes:
+      - ${DATABASE_DIR:?}:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U app_owner -d app
+      interval: 30s
+      timeout: 3s
+      start_period: 60s
+      start_interval: 1s
+
+  proxy:
+    build: proxy
+    image: fabrica-proxy
+    networks: [isolated, outside]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: nc -z 127.0.0.1 8888
+      interval: 30s
+      timeout: 3s
+      start_period: 30s
+      start_interval: 1s
+
+networks:
+  isolated:
+    internal: true
+  outside:

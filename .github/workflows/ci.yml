@@ -18,8 +18,18 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          pip install --quiet --only-binary :all: --root-user-action=ignore -r linha/requirements.txt
+          pip install --quiet --only-binary :all: --root-user-action=ignore --require-hashes -r linha/requirements.txt
+      - run: moldes/src/avisos-sonar.sh .
       - run: python3 -m unittest discover -s linha/tests -t .
+
+  ambiente:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ambiente/testar.sh
 
   molde:
     runs-on: ubuntu-latest
@@ -28,4 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - run: moldes/src/verificar.sh
+        env:
+          BASE_REF: origin/${{ github.base_ref || 'main' }}

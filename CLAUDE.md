@@ -11,6 +11,9 @@ que estiver trabalhando.
 python3 -m linha.intake pedidos/<servico>.yaml   # valida um pedido
 python3 -m unittest discover -s linha/tests -t . # testes da linha
 moldes/src/verificar.sh                          # todas as verificações do molde
+moldes/src/avisos-sonar.sh .                     # avisos que o Sonar já apontou
+ambiente/testar.sh                               # isolamento e travas do agente
+python3 -m linha.assembly --help                 # linha assistida (linha/README.md)
 ```
 
 ## Regras

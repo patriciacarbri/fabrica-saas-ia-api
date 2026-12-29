@@ -30,6 +30,31 @@ client_is_current() {
     diff -u frontend/src/services/api-schema.d.ts "$logs/schema.d.ts"
 }
 
+no_secrets() {
+  docker run --rm --network none -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+    dir /repo --redact --no-banner
+}
+
+no_vulnerable_dependencies() {
+  docker run --rm -v "$PWD:/repo:ro" ghcr.io/google/osv-scanner:v2.8.1 scan source \
+    --lockfile /repo/backend/uv.lock --lockfile /repo/frontend/package-lock.json
+}
+
+# Compares with the version already delivered. BASE_REF is the branch the change goes to.
+contract_is_compatible() {
+  base="${BASE_REF:-origin/main}"
+  if ! git rev-parse --verify --quiet "$base" >/dev/null; then
+    [ -z "${CI:-}" ] || return 1
+    echo "Sem $base para comparar."
+    return 0
+  fi
+  git show "$base:./contract/openapi.json" >"$logs/base.json" 2>/dev/null || return 0
+  cp contract/openapi.json "$logs/current.json"
+  chmod -R a+rX "$logs"
+  docker run --rm --network none -v "$logs:/specs:ro" tufin/oasdiff:v1.46.0 \
+    breaking /specs/base.json /specs/current.json --fail-on ERR
+}
+
 starts_with_one_command() {
   docker compose up --wait --wait-timeout 120 &&
     curl --fail --silent --show-error "http://localhost:$WEB_PORT/api/v1/health"
@@ -47,6 +72,10 @@ check backend-migrations backend python manage.py makemigrations --check --dry-r
 check backend-testes backend pytest
 check contrato-atualizado contract_is_current
 check cliente-atualizado client_is_current
+check contrato-compativel contract_is_compatible
+check segredos no_secrets
+check avisos-do-sonar ./avisos-sonar.sh
+check dependencias no_vulnerable_dependencies
 check frontend-tipos frontend npm run --silent types
 check frontend-estilo frontend npm run --silent lint
 check frontend-testes frontend npm run --silent test
