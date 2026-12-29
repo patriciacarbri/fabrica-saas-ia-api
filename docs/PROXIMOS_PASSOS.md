@@ -17,7 +17,6 @@ A etapa C só fica pronta quando uma fatia for do pedido ao PR com uma ferrament
 2. [ ] Escolher a ferramenta da primeira fatia e montar a pasta dela (`oficina/README.md`).
 3. [ ] Escolher o primeiro pedido pequeno (`pedidos/ESPECIFICAR.md`).
 4. [ ] Criar os repositórios privados do serviço e dos cenários (`linha/README.md`).
-5. [ ] Commitar as edições de `docs/PLANO_FABRICA.md`. Elas só existem nesta máquina.
 
 ## O que ainda falta no molde
 

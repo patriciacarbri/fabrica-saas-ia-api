@@ -18,8 +18,10 @@ Só o **molde** muda conforme o tipo de produto. Este plano cobre o molde `saas-
 |---|---|---|
 | D1 | Backend em Django com Django Ninja | Usuários, sessões, permissões e painel administrativo já vêm no Django |
 | D2 | Hospedagem em VPS, sem AWS | Nada depende de serviço de nuvem específico nem de S3 |
-| D3 | O projeto `vibe-coding` serve só como referência de **ideias** | Nenhum trecho, arquivo, nome ou texto dele entra aqui (seção 3) |
+| D3 | O projeto `vibe-coding` serve só como referência de **ideias** localizado em `/home/patricia/projetos/vibe-coding` | Nenhum trecho, arquivo, nome ou texto dele entra aqui (seção 3) |
 | D4 | A fábrica mora neste repositório e é **agnóstica** | Ela define o padrão. Qualquer plugin, IA ou pessoa se enquadra nele, e nenhum é citado no código |
+
+O core da aplicação fica na pasta src (descrita abaixo) , utilize a arquitetura hexagonal, documentação tem que ser em português do Brasil, código em inglês. Use clean code conforme documentação oficial.
 
 ## 3. Regra de origem do código
 
@@ -84,7 +86,7 @@ O pedido é preenchido por você, com o roteiro de `pedidos/ESPECIFICAR.md`.
 | Python | 3.13 | CONFIRMADO: aceito pelo Django 5.2 [4] |
 | PostgreSQL | 18 | CONFIRMADO: o Django 5.2 aceita a versão 14 ou superior [5] |
 | Cadastro e login | django-allauth | CONFIRMADO: declara suporte ao Django 5.2 [6]. OPINIÃO: evita escrever autenticação própria |
-| Frontend | React com TypeScript, cliente gerado do contrato OpenAPI | OPINIÃO |
+| Frontend | React com TypeScript, cliente gerado do contrato OpenAPI | CONFIRMADO |
 | Arquivos | Disco da VPS, pela interface de armazenamento do Django | CONFIRMADO: é o padrão do Django [7]. Trocar depois é configuração, não reescrita (INFERIDO) |
 | Tarefas em segundo plano | Fora do molde inicial | Entra quando um pedido precisar, com fila no próprio PostgreSQL |
 
@@ -102,7 +104,7 @@ Cuidados que a documentação exige:
 - CONFIRMADO: superusuários e papéis com `BYPASSRLS` ignoram a regra, e o dono da tabela também, salvo com `FORCE ROW LEVEL SECURITY` [8]. A aplicação usa um papel sem esses poderes, e as migrations usam outro.
 - CONFIRMADO: a OWASP recomenda limitar o cliente atual à transação, porque conexões são reaproveitadas [9].
 
-## 6. Hospedagem em VPS
+## 6. Hospedagem em VPS ou Virtual Machine
 
 | Necessidade | Solução |
 |---|---|
@@ -124,6 +126,7 @@ Cuidados que a documentação exige:
 | Ambiente | Tem | Não tem |
 |---|---|---|
 | Oficina (container restrito) | Código da fatia, banco de teste e os destinos de rede que a ferramenta declarar | Credencial do GitHub, da VPS, cenários reservados, pastas pessoais, acesso à sua máquina |
+| Esteira de desenvolvimento e produção | Testa a versão no ambiente de teste e a deixa pronta para produção | Poder de publicar em produção: quem publica é sempre você (decisão 0007) |
 | Porteiro (script fora do container) | Permissão de enviar branch e abrir PR | Credencial de produção |
 | Você | Merge e publicação | |
 
@@ -167,13 +170,33 @@ CLAUDE.md            regras para quem desenvolve a fábrica
 docs/decisoes/       uma decisão por arquivo, com fonte e data
 docs/prompts/        prompts originais
 pedidos/             modelo do pedido e pedidos recebidos
-moldes/saas-web/     serviço-base copiado a cada pedido
+moldes/src/     serviço-base copiado a cada pedido
 linha/               porteiro, esteira e verificações
 oficina/             container restrito e regras de rede
 painel/              registro de execuções e resumo
-```
 
-Cada serviço produzido vive em **repositório próprio**. Os cenários reservados também.
+```
+Cada projeto precisa seguir esta estrutura de pastas! Ela vale para o frontend (`frontend/src`). O backend (`backend/src`) segue a arquitetura hexagonal (decisão 0005).
+```
+src
+├── components   # Componentes globais de uso geral do projeto.
+├── layout       # Wrappers padrões para componentes ou páginas.
+├── hooks        # Hooks globais de uso geral do projeto.
+├── contexts     # Contexts para gerenciamento de estado global do projeto.
+├── modules      # Módulos. Um para cada página, com a lógica de negócio.
+│      └──   example-module
+│              ├──  index.js/ts  # Ponto de partida desse módulo. Esse arquivo será importado na página pertinente.
+│              ├──  hooks        # Hooks globais de uso exclusivo desse módulo.
+│              ├──  components   # Componentes de uso exclusivo desse módulo.
+│              ├──  service      # Funções e lógicas de utilização geral e genérica de uso exclusivo desse módulo.
+│              └──  utils        # Componentes de uso exclusivo desse módulo.
+├── pages        # Cada página associada com uma rota e um módulo. 
+├── services     # Lógica de comunicação com o backend.
+├── shared       # Tudo que for compartilhável entre módulos. Sendo configuração de temas, etc.
+└── utils        # Funções e lógicas de utilização geral e genérica.
+
+``` 
+ 
 
 ## 9. Etapas
 
@@ -195,7 +218,7 @@ Cada etapa termina em PR, com evidência, e só avança com o seu ok.
 
 Medido por fatia: tentativas, aprovações, tempo, retrabalho após sua revisão e defeitos que escaparam.
 
-Para ligar a esteira (metas iniciais, OPINIÃO, a calibrar na etapa E):
+Para ligar a esteira (metas iniciais, a calibrar na etapa E):
 
 - pelo menos 10 fatias entregues no modo assistido
 - 8 em cada 10 PRs aceitos sem retrabalho
@@ -222,7 +245,7 @@ Se os números piorarem, a fábrica volta ao modo assistido.
 - molde `ia-dados`
 - várias nuvens, Kubernetes e alta disponibilidade
 - aplicativo móvel
-- publicação automática em produção
+- publicação automática em produção: a publicação final é sempre da Patricia
 - atualização automática dos serviços quando o molde mudar
 
 ## 13. Perguntas em aberto
@@ -233,7 +256,7 @@ Nenhuma impede a etapa A. Sem resposta, vale o padrão.
 |---|---|
 | Qual provedor de VPS, e com quanta memória? | Linux com Docker, sem recurso exclusivo do provedor |
 | Provedor de LLM dos serviços? | Nenhum no molde `saas-web` |
-| A licença Apache 2.0 deste repositório é intencional? | Mantida. Reavaliar antes de torná-lo público, pois permite reuso por terceiros |
+| A licença Apache 2.0 deste repositório é intencional? |   Reavaliar antes de torná-lo público, pois permite reuso por terceiros |
 
 ## 14. O que não foi verificado
 
