@@ -1,0 +1,35 @@
+# Exemplo fictício, usado nos testes e como referência de preenchimento.
+servico: lista-de-tarefas
+problema: >
+  Equipes pequenas combinam tarefas por mensagem e perdem o controle do que está
+  pendente. Com uma lista única, cada pessoa vê o que falta fazer.
+usuarios:
+  - papel: administrador
+    descricao: Cria a equipe e convida pessoas.
+  - papel: membro
+    descricao: Cria e conclui tarefas da própria equipe.
+funcionalidades:
+  - id: F1
+    nome: Criar tarefa
+    papeis: [administrador, membro]
+    criterios_de_aceite:
+      - id: C1
+        dado: um membro autenticado da equipe Azul
+        quando: ele cria a tarefa "Enviar proposta"
+        entao: a tarefa aparece como pendente na lista da equipe Azul
+      - id: C2
+        dado: uma tarefa da equipe Azul
+        quando: um membro da equipe Verde consulta a própria lista
+        entao: a tarefa da equipe Azul não aparece
+    casos_de_erro:
+      - situacao: o título está vazio
+        resposta: a tarefa não é criada e o campo título é apontado como obrigatório
+dados_pessoais:
+  - dado: nome e e-mail
+    finalidade: identificar a pessoa e permitir o login
+    retencao: até 30 dias após o encerramento da conta
+integracoes: []
+fora_de_escopo:
+  - Aplicativo móvel
+teto_gasto_usd: 20
+nivel_risco: baixo
