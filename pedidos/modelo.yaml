@@ -1,0 +1,51 @@
+# Modelo do pedido. Copie para pedidos/<servico>.yaml e troque cada [PREENCHER].
+# Valide com: python3 -m linha.intake pedidos/<servico>.yaml
+
+# Nome curto, em minúsculas e com hífens. Ex.: lista-de-tarefas
+servico: "[PREENCHER]"
+
+# Que dor existe hoje, para quem, e o que muda quando for resolvida.
+problema: "[PREENCHER]"
+
+# Quem usa e com qual papel. Para quem usa sem login, crie o papel "visitante".
+usuarios:
+  - papel: "[PREENCHER]"
+    descricao: "[PREENCHER]"
+
+funcionalidades:
+  - id: F1
+    nome: "[PREENCHER]"
+    # Só papéis declarados em "usuarios".
+    papeis: ["[PREENCHER]"]
+    # Cada critério precisa ser verificável por um teste. Evite "rápido" e
+    # "fácil": diga o resultado que dá para observar.
+    criterios_de_aceite:
+      - id: C1
+        dado: "[PREENCHER]"
+        quando: "[PREENCHER]"
+        entao: "[PREENCHER]"
+    casos_de_erro:
+      - situacao: "[PREENCHER]"
+        resposta: "[PREENCHER]"
+
+# Se não houver dados pessoais, escreva: dados_pessoais: []
+dados_pessoais:
+  - dado: "[PREENCHER]"
+    finalidade: "[PREENCHER]"
+    # Por quanto tempo fica guardado. Ex.: até 30 dias após encerrar a conta
+    retencao: "[PREENCHER]"
+
+# Se não houver integração externa, escreva: integracoes: []
+integracoes:
+  - nome: "[PREENCHER]"
+    finalidade: "[PREENCHER]"
+
+# O que não será feito neste pedido.
+fora_de_escopo:
+  - "[PREENCHER]"
+
+# Teto de gasto com LLM para o pedido inteiro, em dólares. Ex.: 20
+teto_gasto_usd: "[PREENCHER]"
+
+# baixo, medio ou alto
+nivel_risco: "[PREENCHER]"

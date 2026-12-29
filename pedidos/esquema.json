@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pedido de serviço",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "servico",
+    "problema",
+    "usuarios",
+    "funcionalidades",
+    "dados_pessoais",
+    "integracoes",
+    "fora_de_escopo",
+    "teto_gasto_usd",
+    "nivel_risco"
+  ],
+  "properties": {
+    "servico": {
+      "description": "use minúsculas sem acento, números e hífens, como lista-de-tarefas",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$(?!\\n)"
+    },
+    "problema": { "$ref": "#/$defs/texto" },
+    "usuarios": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["papel", "descricao"],
+        "properties": {
+          "papel": { "$ref": "#/$defs/texto" },
+          "descricao": { "$ref": "#/$defs/texto" }
+        }
+      }
+    },
+    "funcionalidades": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/funcionalidade" }
+    },
+    "dados_pessoais": {
+      "description": "Lista vazia declara que o serviço não trata dados pessoais.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["dado", "finalidade", "retencao"],
+        "properties": {
+          "dado": { "$ref": "#/$defs/texto" },
+          "finalidade": { "$ref": "#/$defs/texto" },
+          "retencao": { "$ref": "#/$defs/texto" }
+        }
+      }
+    },
+    "integracoes": {
+      "description": "Lista vazia declara que não há integração externa.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["nome", "finalidade"],
+        "properties": {
+          "nome": { "$ref": "#/$defs/texto" },
+          "finalidade": { "$ref": "#/$defs/texto" }
+        }
+      }
+    },
+    "fora_de_escopo": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/texto" }
+    },
+    "teto_gasto_usd": {
+      "description": "Teto de gasto com LLM para o pedido inteiro, em dólares.",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "nivel_risco": { "enum": ["baixo", "medio", "alto"] }
+  },
+  "$defs": {
+    "texto": { "type": "string", "pattern": "\\S" },
+    "funcionalidade": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "nome", "papeis", "criterios_de_aceite", "casos_de_erro"],
+      "properties": {
+        "id": {
+          "description": "use F e um número, como F1",
+          "type": "string",
+          "pattern": "^F[0-9]+$(?!\\n)"
+        },
+        "nome": { "$ref": "#/$defs/texto" },
+        "papeis": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/texto" }
+        },
+        "criterios_de_aceite": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "dado", "quando", "entao"],
+            "properties": {
+              "id": {
+                "description": "use C e um número, como C1",
+                "type": "string",
+                "pattern": "^C[0-9]+$(?!\\n)"
+              },
+              "dado": { "$ref": "#/$defs/texto" },
+              "quando": { "$ref": "#/$defs/texto" },
+              "entao": { "$ref": "#/$defs/texto" }
+            }
+          }
+        },
+        "casos_de_erro": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["situacao", "resposta"],
+            "properties": {
+              "situacao": { "$ref": "#/$defs/texto" },
+              "resposta": { "$ref": "#/$defs/texto" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
