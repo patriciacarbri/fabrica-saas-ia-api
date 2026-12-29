@@ -13,7 +13,7 @@ import yaml
 from linha.assembly.__main__ import create_service, show_summary
 from linha.assembly.adapters.files import FileState, TaskFolders, render
 from linha.assembly.adapters.scenarios import contains
-from linha.assembly.adapters.workshop import ContainerWorkshop
+from linha.assembly.adapters.workshop import ContainerWorkshop, run_redacted
 from linha.assembly.adapters.workspace import GitWorkspace
 from linha.assembly.application import Assembly, CheckResult, LineStopped, Ports, Task
 from linha.assembly.domain import (
@@ -546,6 +546,50 @@ class ToolFolderTest(unittest.TestCase):
         secret.write_text("valor-de-teste-longo")
         secret.chmod(0o644)
         self.assert_refused("chmod 600")
+
+
+class LeakTest(unittest.TestCase):
+    """The search after the tool ends, without a container."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        (self.root / "saida").mkdir()
+        self.workshop = ContainerWorkshop(
+            Path("/servico"), self.root / "ferramenta", lambda: self.root, lambda _: self.root
+        )
+
+    def test_finds_it_in_content_and_in_names_without_repeating_it(self) -> None:
+        value = b"valor-de-teste-longo"
+        for name, content in (("a.txt", b"x " + value), (f"{value.decode()}.txt", b"")):
+            with self.subTest(name=name):
+                path = self.root / name
+                path.write_bytes(content)
+                with self.assertRaisesRegex(LineStopped, "Revogue") as stopped:
+                    self.workshop.refuse_leaks(Task("construir", 1, ""), [value])
+                self.assertNotIn(value.decode(), str(stopped.exception))
+                path.unlink()
+        self.workshop.refuse_leaks(Task("construir", 1, ""), [value])
+
+    def test_what_the_tool_prints_is_redacted(self) -> None:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = run_redacted(
+                ["sh", "-c", "echo a valor-de-teste-longo b; exit 3"],
+                {"PATH": os.environ["PATH"]},
+                [b"valor-de-teste-longo"],
+            )
+        self.assertEqual((code, output.getvalue()), (3, "a [oculto] b\n"))
+
+    def test_refuses_a_folder_of_secrets_that_is_a_link(self) -> None:
+        tool = self.root / "ferramenta"
+        tool.mkdir()
+        for name in ("Dockerfile", "comando.sh", "rede"):
+            (tool / name).touch()
+        (tool / "segredos").symlink_to(self.root / "saida")
+        with self.assertRaisesRegex(LineStopped, "link"):
+            self.workshop.run(Task("construir", 1, ""))
 
 
 class SummaryTest(unittest.TestCase):

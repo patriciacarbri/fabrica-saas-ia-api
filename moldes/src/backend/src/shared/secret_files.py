@@ -16,18 +16,20 @@ _known: set[str] = set()
 def read_secret(name: str, *, local: bool, optional: bool = False, folder: Path = FOLDER) -> str:
     """Only the local environment may use a variable, which any process can print or inherit."""
     file = folder / name.lower()
+    variable = os.environ.get(name, "")
+    if variable and not local:
+        raise ImproperlyConfigured(f"Secret {name} must come from {file}, not from a variable")
     if file.is_file():
         value = file.read_text(encoding="utf-8").strip()
         if len(value) < MINIMUM_LENGTH:
             raise ImproperlyConfigured(f"Secret {name} is empty or too short")
         _known.add(value)
         return value
-    value = os.environ.get(name, "")
-    if value and not local:
-        raise ImproperlyConfigured(f"Secret {name} must come from {file}, not from a variable")
-    if not value and not optional:
+    if not variable and not optional:
         raise ImproperlyConfigured(f"Secret {name} is required in {file}")
-    return value
+    if len(variable) >= MINIMUM_LENGTH:  # Hiding a short word would spoil unrelated text.
+        _known.add(variable)
+    return variable
 
 
 class RedactingFormatter(logging.Formatter):

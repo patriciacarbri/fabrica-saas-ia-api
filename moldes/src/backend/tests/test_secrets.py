@@ -12,10 +12,22 @@ from shared.secret_files import RedactingFormatter, read_secret
 VALUE = "valor-de-teste-com-tamanho"
 
 
-def test_file_wins_over_the_variable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SOME_TOKEN", "outro")
+def test_reads_the_file_and_refuses_a_copy_in_a_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     (tmp_path / "some_token").write_text(f"{VALUE}\n")
     assert read_secret("SOME_TOKEN", local=False, folder=tmp_path) == VALUE
+    monkeypatch.setenv("SOME_TOKEN", "outro")
+    assert read_secret("SOME_TOKEN", local=True, folder=tmp_path) == VALUE
+    with pytest.raises(ImproperlyConfigured):
+        read_secret("SOME_TOKEN", local=False, folder=tmp_path)
+
+
+def test_local_secrets_are_hidden_from_logs_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SOME_TOKEN", "segredo-local-de-teste")
+    read_secret("SOME_TOKEN", local=True)
+    record = logging.LogRecord("x", logging.INFO, "x", 1, "a segredo-local-de-teste", None, None)
+    assert RedactingFormatter().format(record) == "a [oculto]"
 
 
 def test_variable_is_refused_outside_the_local_environment(
@@ -57,4 +69,11 @@ def test_production_does_not_start_with_secrets_in_variables(
 ) -> None:
     monkeypatch.setenv("DEBUG", "false")
     with pytest.raises(ImproperlyConfigured, match="SECRET_KEY must come from /run/secrets"):
+        runpy.run_path(str(settings.__file__))
+
+
+def test_debug_is_refused_with_a_public_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEBUG", "true")
+    monkeypatch.setenv("PUBLIC_URL", "https://app.example.com")
+    with pytest.raises(ImproperlyConfigured, match="DEBUG"):
         runpy.run_path(str(settings.__file__))

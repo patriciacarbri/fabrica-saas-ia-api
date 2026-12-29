@@ -1,6 +1,7 @@
 """Every environment runs this same file; only environment variables change."""
 
 import os
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -31,6 +32,8 @@ SECRET_KEY_FALLBACKS = [
 ALLOWED_HOSTS = csv("ALLOWED_HOSTS")
 CSRF_TRUSTED_ORIGINS = csv("CSRF_TRUSTED_ORIGINS")
 PUBLIC_URL = required("PUBLIC_URL").rstrip("/")
+if DEBUG and urlsplit(PUBLIC_URL).hostname not in ("localhost", "127.0.0.1"):
+    raise ImproperlyConfigured("DEBUG is only for the local environment")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -159,7 +162,10 @@ LOGGING = {
     },
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "redacted"}},
     "root": {"handlers": ["console"], "level": "WARNING"},
-    "loggers": {"django": {"handlers": ["console"], "level": "INFO", "propagate": False}},
+    "loggers": {
+        name: {"handlers": ["console"], "level": "INFO", "propagate": False}
+        for name in ("django", "django.server")
+    },
 }
 
 LANGUAGE_CODE = "pt-br"

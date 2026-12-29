@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
@@ -46,10 +47,12 @@ class ContainerWorkshop:
             secrets.mkdir()
             for file in self._secrets():
                 shutil.copy(file, secrets)
+            # What was delivered, even if the original changes while the tool works.
+            values = [file.read_bytes().strip() for file in secrets.iterdir()]
             try:
-                self._execute(task, image, allowlist, secrets)
+                self._execute(task, image, allowlist, secrets, values)
             finally:
-                self._refuse_leaks(task)
+                self.refuse_leaks(task, values)
 
     def _check_tool(self) -> list[str]:
         for name in (DOCKERFILE, COMMAND, HOSTS):
@@ -57,6 +60,8 @@ class ContainerWorkshop:
                 raise LineStopped(f"Ferramenta fora do padrão: falta {self._tool / name}")
         if self._tool.resolve().is_relative_to(self._service):
             raise LineStopped("A ferramenta não pode ficar dentro do serviço.")
+        if (self._tool / SECRETS).is_symlink():
+            raise LineStopped("A pasta segredos é um link. Use uma pasta comum.")
         for file in self._secrets():
             if file.is_symlink() or not file.is_file():
                 raise LineStopped(f"Um segredo precisa ser um arquivo comum: {file}")
@@ -75,16 +80,17 @@ class ContainerWorkshop:
         folder = self._tool / SECRETS
         return sorted(folder.iterdir()) if folder.is_dir() else []
 
-    def _refuse_leaks(self, task: Task) -> None:
+    def refuse_leaks(self, task: Task, values: list[bytes]) -> None:
         """The tool can read its own secrets, so what it wrote is searched for them."""
-        values = [file.read_bytes().strip() for file in self._secrets()]
         for folder in (self._work_dir(), self._task_dir(task) / "saida"):
-            for path in (path for path in folder.rglob("*") if path.is_file()):
-                content = path.read_bytes()
-                if any(value and value in content for value in values):
+            for path in folder.rglob("*"):
+                name = os.fsencode(path.relative_to(folder))
+                content = path.read_bytes() if path.is_file() and not path.is_symlink() else b""
+                if any(value in name or value in content for value in values):
                     raise LineStopped(
-                        f"A ferramenta gravou o próprio segredo em {path}. Revogue o segredo, "
-                        "crie outro e retire-o do arquivo antes de continuar."
+                        "A ferramenta gravou o próprio segredo em "
+                        f"{_redact(str(path), values)}. Revogue o segredo, crie outro e "
+                        "retire-o dali antes de continuar."
                     )
 
     def _build_images(self) -> str:
@@ -101,7 +107,9 @@ class ContainerWorkshop:
             _build(image, context, "--build-arg", f"OFICINA={base}")
         return image
 
-    def _execute(self, task: Task, image: str, allowlist: Path, secrets: Path) -> None:
+    def _execute(
+        self, task: Task, image: str, allowlist: Path, secrets: Path, values: list[bytes]
+    ) -> None:
         folder = self._task_dir(task)
         environment = {
             # Nothing else from Patricia's session gets as far as the compose file.
@@ -124,19 +132,51 @@ class ContainerWorkshop:
         interactive = sys.stdin is not None and sys.stdin.isatty()
         command = [*compose, "run", "--rm", *([] if interactive else ["--no-TTY"]), "tool"]
         try:
-            result = subprocess.run(
-                command,
-                env=environment,
-                stdin=None if interactive else subprocess.DEVNULL,
-                timeout=None if interactive else TIMEOUT_SECONDS,
-            )
-        except subprocess.TimeoutExpired as error:
-            raise LineStopped("A ferramenta passou de uma hora e foi interrompida.") from error
+            if interactive:
+                code = subprocess.run(command, env=environment, check=False).returncode
+            else:
+                code = run_redacted(command, environment, values)
         finally:
             down = [*compose, "down", "--volumes", "--remove-orphans", "--timeout", "2"]
-            subprocess.run(down, env=environment, capture_output=True)
-        if result.returncode:
-            raise LineStopped(f"A ferramenta terminou com erro {result.returncode}.")
+            stopped = subprocess.run(down, env=environment, capture_output=True, check=False)
+        if stopped.returncode:
+            raise LineStopped(
+                "O container da ferramenta pode ainda estar ativo. Confira com docker ps e "
+                f"remova os que começam com {environment['RUN_NAME']}."
+            )
+        if code:
+            raise LineStopped(f"A ferramenta terminou com erro {code}.")
+
+
+def _redact(text: str, values: list[bytes]) -> str:
+    for value in values:
+        text = text.replace(value.decode(errors="replace"), "[oculto]")
+    return text
+
+
+def run_redacted(command: list[str], environment: dict[str, str], values: list[bytes]) -> int:
+    """Without a person at the terminal, the output usually ends up in a log."""
+    with subprocess.Popen(
+        command,
+        env=environment,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+    ) as process:
+        expired = threading.Event()
+        timer = threading.Timer(TIMEOUT_SECONDS, lambda: (expired.set(), process.kill()))
+        timer.start()
+        try:
+            for line in process.stdout or ():
+                print(_redact(line, values), end="", flush=True)
+            code = process.wait()
+        finally:
+            timer.cancel()
+    if expired.is_set():
+        raise LineStopped("A ferramenta passou de uma hora e foi interrompida.")
+    return code
 
 
 def _build(image: str, folder: Path, *arguments: str) -> None:
