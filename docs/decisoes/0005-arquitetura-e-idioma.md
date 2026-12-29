@@ -1,6 +1,6 @@
 # 0005. Arquitetura hexagonal, código em inglês e documentação em português
 
-- **Situação:** aceita (seção 2 do plano), com um ponto em aberto
+- **Situação:** aceita (seção 2 do plano)
 - **Data:** 2026-12-29
 - **Decidido por:** Patricia
 
@@ -27,6 +27,7 @@ serviços.
 
 ## Consequências
 
-- **Em aberto:** a árvore `src` da seção 8 (`components`, `hooks`, `pages`)
-  descreve o frontend. Falta definir onde fica o backend Django no molde. Precisa
-  ser decidido antes da etapa B.
+- A árvore `src` da seção 8 (`components`, `hooks`, `pages`) descreve o frontend.
+  O molde separa os dois lados, conforme confirmado pela Patricia em 2026-12-29:
+  - `moldes/src/frontend/src`: a árvore da seção 8
+  - `moldes/src/backend/src`: Django em arquitetura hexagonal
