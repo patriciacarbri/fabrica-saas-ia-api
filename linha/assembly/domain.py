@@ -31,7 +31,6 @@ class Slice:
     id: str
     title: str
     criteria: tuple[str, ...]
-    layers: tuple[str, ...]
     sensitive: bool
     raw: dict[str, Any]
 
@@ -68,7 +67,6 @@ def slices_of(plan: dict[str, Any]) -> list[Slice]:
             id=item["id"],
             title=item["titulo"],
             criteria=tuple(item["criterios"]),
-            layers=tuple(item["camadas"]),
             sensitive=item["sensivel"],
             raw=item,
         )
