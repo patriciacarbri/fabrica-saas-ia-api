@@ -22,14 +22,14 @@ jobs:
       - run: moldes/src/avisos-sonar.sh .
       - run: python3 -m unittest discover -s linha/tests -t .
 
-  ambiente:
+  oficina:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: ambiente/testar.sh
+      - run: python3 oficina/testar.py
 
   molde:
     runs-on: ubuntu-latest

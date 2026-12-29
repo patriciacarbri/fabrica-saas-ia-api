@@ -3,7 +3,10 @@ contra o serviço no ar. Quem constrói o código nunca os vê: servem para desc
 critério foi atendido de verdade, e não apenas se os testes visíveis passaram. Prefira
 valores, combinações e ordens que um desenvolvedor apressado esqueceria.
 
-Use somente o contrato da fatia. Não altere nenhum arquivo.
+Use somente o contrato da fatia. O serviço está em `/work`, só para leitura.
+
+Grave a resposta em `/saida/resposta.json`, no formato de `/tarefa/esquema.json`. Fora do
+formato, ela é recusada.
 
 - Todo critério tem ao menos um cenário, com o identificador exato em `criterio`.
 - `pessoas`: a primeira de cada `organizacao` a cria e é `owner`. As demais entram por

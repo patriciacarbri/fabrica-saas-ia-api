@@ -1,12 +1,15 @@
-# Ambiente de uma execução do agente. Usado por linha/assembly, não à mão.
-# O agente só participa da rede "isolated", que não tem saída. A única porta para fora é o
-# proxy, que recusa tudo o que não está em proxy/allowlist.
+# Oficina: onde uma ferramenta trabalha. Usada por linha/assembly, não à mão.
+# Estes limites valem para qualquer ferramenta. Ela só participa da rede "isolated", que não
+# tem saída nem alcança a máquina. A única porta é o proxy, que recusa o que não foi declarado.
 name: ${RUN_NAME:?}
 
 services:
-  agent:
-    image: ${AGENT_IMAGE:?}
+  tool:
+    image: ${TOOL_IMAGE:?}
     user: "${HOST_UID:?}:${HOST_GID:?}"
+    entrypoint: ["/bin/sh", "/opt/ferramenta/comando.sh"]
+    command: []
+    working_dir: /work
     networks: [isolated]
     read_only: true
     cap_drop: [ALL]
@@ -20,14 +23,17 @@ services:
       - type: bind
         source: ${WORK_DIR:?}
         target: /work
-        read_only: ${WORK_READ_ONLY:-false}
-      - ${INPUT_DIR:?}:/input:ro
-      - ${SQUAD_DIR:?}:/opt/data-squad:ro
+        read_only: ${WORK_READ_ONLY:-true}
+      - ${ENTRY_DIR:?}:/tarefa:ro
+      - ${OUTPUT_DIR:?}:/saida
+      - ${COMMAND_FILE:?}:/opt/ferramenta/comando.sh:ro
+      # Mounted, and not in the image, so that the tool's Dockerfile cannot replace it.
+      - ./travas:/opt/fabrica:ro
     env_file:
-      - path: ${CREDENTIAL_FILE:?}
+      - path: ${CREDENTIALS_FILE:?}
         format: raw
     environment:
-      FACTORY_ROLE: ${FACTORY_ROLE:?}
+      ESTACAO: ${STATION:?}
       HTTPS_PROXY: http://proxy:8888
       HTTP_PROXY: http://proxy:8888
       NO_PROXY: localhost,127.0.0.1,db
@@ -67,8 +73,10 @@ services:
       start_interval: 1s
 
   proxy:
-    build: proxy
-    image: fabrica-proxy
+    image: fabrica-oficina-proxy
+    read_only: true
+    volumes:
+      - ${ALLOWLIST_FILE:?}:/etc/tinyproxy/destinos:ro
     networks: [isolated, outside]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -82,4 +90,7 @@ services:
 networks:
   isolated:
     internal: true
+    # Without this, an internal network still reaches services listening on the host.
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
   outside:

@@ -70,7 +70,7 @@ class ServiceChecks:
         return sorted({criterion for criterion, _ in failures.values()})
 
     def _write_report(self, slice_id: str, failures: dict[str, tuple[str, str]]) -> None:
-        """For Patricia only. The builder receives just the criterion."""
+        """For Patricia only. Whoever builds receives just the criterion."""
         lines = [f"{name} [{criterion}] {reason}" for name, (criterion, reason) in failures.items()]
         self._reports.mkdir(parents=True, exist_ok=True)
         report = self._reports / f"{slice_id}-reservados.txt"

@@ -3,14 +3,15 @@
 import argparse
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from linha.assembly.adapters.agent_container import ContainerAgents
 from linha.assembly.adapters.checks import ReservedRepository, ServiceChecks, copy_template
-from linha.assembly.adapters.files import FileState, GitHubDelivery, render
+from linha.assembly.adapters.files import FileState, GitHubDelivery, TaskFolders, render
+from linha.assembly.adapters.workshop import ContainerWorkshop
 from linha.assembly.adapters.workspace import GitWorkspace, git
-from linha.assembly.application import Assembly, LineStopped, Ports
+from linha.assembly.application import Assembly, LineStopped, Ports, Task
 from linha.assembly.domain import criteria_of
 from linha.intake.__main__ import SCHEMA_PATH
 from linha.intake.adapters import JsonSchemaChecker, YamlOrderReader
@@ -21,7 +22,6 @@ TEMPLATE = FACTORY / "moldes" / "src"
 ORDERS = FACTORY / "pedidos"
 PROJECTS = FACTORY.parent
 RUNS = FACTORY / "painel" / "execucoes"
-CREDENTIAL = Path.home() / ".config" / "fabrica" / "agente.env"
 ORDER_FILE = "pedido.yaml"
 
 
@@ -56,13 +56,22 @@ def create_service(name: str) -> None:
     print(f"  cd {target} && gh repo create {order['servico']} --private --source . --push")
 
 
-def build_assembly(service: Path, reserved: Path, run_budget: float) -> tuple[Assembly, FileState]:
+@dataclass(frozen=True)
+class Line:
+    assembly: Assembly
+    state: FileState
+    workspace: GitWorkspace
+    tasks: TaskFolders
+
+
+def build_line(service: Path, reserved: Path) -> Line:
     order = read_order(service / ORDER_FILE)
     runs = RUNS / order["servico"]
     state = FileState(runs)
     workspace = GitWorkspace(service, runs / "fatias")
+    tasks = TaskFolders(lambda: workspace.clone.parent)
     ports = Ports(
-        agents=ContainerAgents(service, lambda: workspace.agent_dir, CREDENTIAL),
+        tasks=tasks,
         workspace=workspace,
         checks=ServiceChecks(lambda: workspace.clone, reserved, runs / "relatorios"),
         reserved=ReservedRepository(reserved),
@@ -71,19 +80,29 @@ def build_assembly(service: Path, reserved: Path, run_budget: float) -> tuple[As
         render=render,
         say=lambda text: print(text, flush=True),
     )
-    return Assembly(order, ports, run_budget), state
+    return Line(Assembly(order, ports), state, workspace, tasks)
+
+
+def show_task(line: Line, task: Task) -> None:
+    folder = line.tasks.folder(task)
+    print(f"Tarefa: {task.station}, tentativa {task.attempt}")
+    print(f"  Instruções: {folder / 'entrada' / 'TAREFA.md'}")
+    access = "pode alterar" if task.writable else "só leitura"
+    print(f"  Serviço ({access}): {line.workspace.agent_dir}")
+    if task.schema:
+        print(f"  Resposta: {folder / 'saida' / 'resposta.json'}, no formato de entrada/esquema.json")
 
 
 def show_plan(service: Path, state: FileState) -> None:
     content = state.load()
     if "plan" not in content:
-        raise LineStopped("Ainda não há plano. Rode a estação fatiar.")
+        raise LineStopped("Ainda não há plano. Comece pela tarefa de fatiar.")
     criteria = criteria_of(read_order(service / ORDER_FILE))
     print("Plano aprovado" if content["approved"] else "Plano à espera da sua aprovação")
     for item in content["plan"]["fatias"]:
         progress = content["slices"].get(item["id"], {})
-        waiting = "espera aprovação" if progress.get("waiting") else ""
-        status = progress.get("pull_request") or waiting or "pendente"
+        waiting = "espera aprovação" if progress.get("presented") else ""
+        status = progress.get("pull_request") or waiting or progress.get("station", "pendente")
         mark = " (sensível)" if item["sensivel"] else ""
         print(f"\n{item['id']}. {item['titulo']}{mark} [{status}]")
         print(f"   {item['objetivo']}")
@@ -95,18 +114,16 @@ def show_plan(service: Path, state: FileState) -> None:
 
 def show_summary(state: FileState) -> None:
     slices = state.load().get("slices", {})
-    total = 0.0
-    print(f"{'fatia':<8}{'custo (US$)':>12}{'construções':>13}{'falhas':>8}  situação")
+    print(f"{'fatia':<8}{'construções':>13}{'falhas':>8}{'aprovações':>12}  situação")
     entries = state.entries()
     for name in dict.fromkeys(e["fatia"] for e in entries):
         rows = [e for e in entries if e["fatia"] == name]
-        cost = sum(e["custo_usd"] for e in rows)
-        total += cost
-        builds = sum(e["estacao"].startswith("construir") for e in rows)
+        progress = slices.get(name, {})
         failures = sum(e["resultado"] == "falhou" for e in rows)
-        status = slices.get(name, {}).get("pull_request", "") if name else "plano"
-        print(f"{name or '-':<8}{cost:>12.2f}{builds:>13}{failures:>8}  {status}")
-    print(f"Total: US$ {total:.2f} (estimativa do Claude Code)")
+        approvals = len(progress.get("approvals", {}))
+        status = progress.get("pull_request") or progress.get("station", "plano")
+        attempts = progress.get("attempt", 0)
+        print(f"{name or '-':<8}{attempts:>13}{failures:>8}{approvals:>12}  {status}")
 
 
 def parse(arguments: list[str] | None) -> argparse.Namespace:
@@ -120,17 +137,23 @@ def parse(arguments: list[str] | None) -> argparse.Namespace:
         command = commands.add_parser(name, help=text)
         command.add_argument("servico", type=Path, help="pasta do serviço")
         command.add_argument("--cenarios", type=Path, help="padrão: <servico>-cenarios")
-        command.add_argument("--teto", type=float, default=5, help="US$ por execução do agente")
         return command
 
-    service_command("fatiar", "propõe as fatias")
+    def task_command(name: str, text: str) -> argparse.ArgumentParser:
+        command = service_command(name, text)
+        command.add_argument("fatia", nargs="?", help="sem fatia, vale o plano")
+        return command
+
+    task_command("tarefa", "mostra a tarefa atual e onde estão os arquivos")
+    workshop = task_command("oficina", "faz a tarefa atual com uma ferramenta, no container restrito")
+    workshop.add_argument("--ferramenta", type=Path, required=True, help="pasta da ferramenta")
+    task_command("conferir", "confere a tarefa atual e avança. No fim, abre o PR")
     service_command("plano", "mostra as fatias e a situação de cada uma")
     service_command("aprovar-plano", "registra a sua aprovação das fatias")
-    service_command("executar", "leva uma fatia até o PR").add_argument("fatia")
     approve = service_command("aprovar", "aprova o conteúdo que fez a linha parar")
     approve.add_argument("fatia")
     approve.add_argument("motivo")
-    service_command("resumo", "mostra custo e tentativas")
+    service_command("resumo", "mostra tentativas, falhas e aprovações")
     return parser.parse_args(arguments)
 
 
@@ -141,23 +164,31 @@ def run(options: argparse.Namespace) -> None:
     reserved = (options.cenarios or service.with_name(f"{service.name}-cenarios")).resolve()
     if reserved.is_relative_to(service):
         raise LineStopped("Os cenários reservados não podem ficar dentro do serviço.")
-    assembly, state = build_assembly(service, reserved, options.teto)
+    line = build_line(service, reserved)
     match options.command:
-        case "fatiar":
-            assembly.plan()
-            show_plan(service, state)
+        case "tarefa":
+            show_task(line, line.assembly.open_task(options.fatia))
+        case "oficina":
+            tool = options.ferramenta.resolve()
+            workshop = ContainerWorkshop(
+                service, tool, lambda: line.workspace.agent_dir, line.tasks.folder
+            )
+            show_task(line, line.assembly.work(options.fatia, workshop))
+            print("Feita na oficina. Rode conferir.")
+        case "conferir":
+            print(line.assembly.check(options.fatia))
+            if options.fatia is None:
+                show_plan(service, line.state)
         case "plano":
-            show_plan(service, state)
+            show_plan(service, line.state)
         case "aprovar-plano":
-            assembly.approve_plan()
+            line.assembly.approve_plan()
             print("Plano aprovado.")
-        case "executar":
-            print(f"PR aberto: {assembly.run_slice(options.fatia)}")
         case "aprovar":
-            assembly.approve(options.fatia, options.motivo)
-            print("Aprovado. Rode executar de novo para continuar.")
+            line.assembly.approve(options.fatia, options.motivo)
+            print("Aprovado. Rode conferir de novo para continuar.")
         case "resumo":
-            show_summary(state)
+            show_summary(line.state)
 
 
 def main(arguments: list[str] | None = None) -> int:

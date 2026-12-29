@@ -2,16 +2,20 @@
 
 import json
 import os
+import shutil
 import subprocess
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from linha.assembly.adapters.workspace import GitWorkspace, git
-from linha.assembly.application import LineStopped
+from linha.assembly.application import LineStopped, Task
 from linha.assembly.domain import Slice
+from linha.intake.adapters import JsonSchemaChecker
 
-PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
+TASKS = Path(__file__).resolve().parents[1] / "tarefas"
+MAX_ANSWER_BYTES = 1_000_000
 
 
 class FileState:
@@ -28,13 +32,12 @@ class FileState:
         temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(temporary, self._state)
 
-    def record(self, station: str, slice_id: str | None, cost: float, result: str) -> None:
+    def record(self, station: str, slice_id: str | None, result: str) -> None:
         self._log.parent.mkdir(parents=True, exist_ok=True)
         entry = {
             "quando": datetime.now(UTC).isoformat(timespec="seconds"),
             "estacao": station,
             "fatia": slice_id,
-            "custo_usd": cost,
             "resultado": result,
         }
         with self._log.open("a", encoding="utf-8") as log:
@@ -45,9 +48,60 @@ class FileState:
             return []
         return [json.loads(line) for line in self._log.read_text(encoding="utf-8").splitlines()]
 
-    def spent(self, slice_id: str | None = None) -> float:
-        entries = self.entries()
-        return sum(e["custo_usd"] for e in entries if slice_id in (None, e["fatia"]))
+
+class TaskFolders:
+    """What a tool receives and returns. The format is the same for every tool, or person."""
+
+    def __init__(self, root: Callable[[], Path]) -> None:
+        self._root = root
+
+    def folder(self, task: Task) -> Path:
+        return self._root() / "tarefas" / f"{task.station}-{task.attempt}"
+
+    def open(self, task: Task) -> None:
+        entry, output = self.folder(task) / "entrada", self.folder(task) / "saida"
+        entry.mkdir(parents=True, exist_ok=True)
+        output.mkdir(exist_ok=True)
+        (entry / "TAREFA.md").write_text(task.instructions, encoding="utf-8")
+        if task.schema:
+            shutil.copyfile(TASKS / f"{task.schema}.json", entry / "esquema.json")
+
+    def answer(self, task: Task) -> dict[str, Any]:
+        text = self._read(task)
+        if text is None:
+            raise LineStopped(f"Falta a resposta da tarefa em {self._path(task)}")
+        try:
+            content = json.loads(text)
+        except (ValueError, RecursionError) as error:
+            raise LineStopped(f"A resposta não é um JSON válido: {error}") from error
+        violations = JsonSchemaChecker(TASKS / f"{task.schema}.json").check(content)
+        if violations:
+            lines = [f"{v.path or 'resposta'}: {v.message}" for v in violations]
+            raise LineStopped("A resposta está fora do padrão:\n- " + "\n- ".join(lines))
+        return content
+
+    def seal(self, task: Task) -> str:
+        return self._read(task) or "" if task.schema else ""
+
+    def close(self, task: Task) -> None:
+        shutil.rmtree(self.folder(task), ignore_errors=True)
+
+    def _path(self, task: Task) -> Path:
+        return self.folder(task) / "saida" / "resposta.json"
+
+    def _read(self, task: Task) -> str | None:
+        path = self._path(task)
+        # A link could make the line read a file from outside the folder.
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise LineStopped("A resposta precisa ser um arquivo comum.")
+        if not path.exists():
+            return None
+        if path.stat().st_size > MAX_ANSWER_BYTES:
+            raise LineStopped("A resposta é grande demais.")
+        try:
+            return path.read_text(encoding="utf-8")
+        except UnicodeDecodeError as error:
+            raise LineStopped("A resposta não está em UTF-8.") from error
 
 
 class GitHubDelivery:
@@ -69,8 +123,8 @@ class GitHubDelivery:
 
 
 def render(name: str, **values: Any) -> str:
-    """Fill {{name}} in a prompt. Structured values become JSON."""
-    text = (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+    """Fill {{name}} in a text. Structured values become JSON."""
+    text = (TASKS / f"{name}.md").read_text(encoding="utf-8")
     for key, value in values.items():
         content = value if isinstance(value, str) else None
         if name == "pr" and key == "criterios":

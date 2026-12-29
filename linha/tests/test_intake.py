@@ -108,11 +108,6 @@ class IntakeTest(unittest.TestCase):
     def test_refuses_unknown_field(self):
         self.assert_refused(self.order | {"prazo": "ontem"}, "prazo: campo desconhecido")
 
-    def test_refuses_invalid_budget(self):
-        for budget in (0, -1, "20", True, float("inf"), float("nan")):
-            with self.subTest(budget=budget):
-                self.assert_refused(self.order | {"teto_gasto_usd": budget}, "teto_gasto_usd")
-
     def test_refuses_unknown_risk_level(self):
         self.assert_refused(self.order | {"nivel_risco": "nenhum"}, "baixo, medio, alto")
 

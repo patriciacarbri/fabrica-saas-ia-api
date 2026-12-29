@@ -31,5 +31,4 @@ dados_pessoais:
 integracoes: []
 fora_de_escopo:
   - Aplicativo móvel
-teto_gasto_usd: 20
 nivel_risco: baixo

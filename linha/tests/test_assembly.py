@@ -11,23 +11,18 @@ from typing import Any
 import yaml
 
 from linha.assembly.__main__ import create_service, show_summary
-from linha.assembly.adapters.agent_container import parse_result
-from linha.assembly.adapters.files import FileState, render
+from linha.assembly.adapters.files import FileState, TaskFolders, render
 from linha.assembly.adapters.scenarios import contains
+from linha.assembly.adapters.workshop import ContainerWorkshop
 from linha.assembly.adapters.workspace import GitWorkspace
-from linha.assembly.application import (
-    AgentFailed,
-    AgentResult,
-    Assembly,
-    CheckResult,
-    LineStopped,
-    Ports,
-)
+from linha.assembly.application import Assembly, CheckResult, LineStopped, Ports, Task
 from linha.assembly.domain import (
+    SECURITY_ITEMS,
     Change,
     ChangeKind,
     criteria_of,
     find_plan_problems,
+    host_problems,
     inspect_changes,
     inspect_test_station,
 )
@@ -164,47 +159,111 @@ class GatekeeperTest(unittest.TestCase):
             with self.subTest(path=change.path):
                 self.assertTrue(inspect_test_station([change]))
 
+    def test_dangerous_code_asks_for_approval(self) -> None:
+        for path, text in (
+            ("backend/src/tasks/api.py", '@router.get("/x", auth=None)'),
+            ("backend/src/tasks/api.py", "@csrf_exempt"),
+            ("backend/src/tasks/api.py", "import subprocess"),
+            ("backend/src/tasks/api.py", "eval(text)"),
+            ("backend/src/tasks/adapters.py", "Task.objects.raw(sql)"),
+            ("backend/src/tasks/adapters.py", "with connection.cursor() as c:"),
+            ("backend/src/tasks/adapters.py", "import requests"),
+            ("backend/src/tasks/adapters.py", 'os.environ["SECRET_KEY"]'),
+            ("frontend/src/modules/tasks/View.tsx", "<p dangerouslySetInnerHTML={x} />"),
+            ("backend/src/sitecustomize.py", "x = 1"),
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(inspect_changes([Change(path, ADDED, text)]).approvals)
+
+    def test_refuses_hidden_text_and_unknown_file_types(self) -> None:
+        for change in (
+            Change("backend/src/tasks/api.py", ADDED, "x = 1  # \u202e oculto"),
+            Change("backend/src/tasks/api.py", ADDED, "x = 1\rapi.auth = 2"),
+            Change("docs/nota.md", ADDED, "texto\u200b"),
+            Change("backend/src/x.pth", ADDED, "import tasks"),
+            Change("backend/src/tasks/lib.so", ADDED),
+            Change("backend/tests/run.sh", ADDED, "true"),
+        ):
+            with self.subTest(path=change.path, text=change.added_text):
+                self.assertTrue(inspect_changes([change]).refusals)
+
+
+class ToolNetworkTest(unittest.TestCase):
+    def test_accepts_only_exact_names(self) -> None:
+        self.assertEqual(host_problems(["api.example.com"]), [])
+        for host in (
+            "*.example.com",
+            ".example.com",
+            "1.1.1.1",
+            "example",
+            "https://example.com",
+            "example.com\nx.com",
+            "example.com|.*",
+            "github.com",
+            "api.github.com",
+            "pypi.org",
+        ):
+            with self.subTest(host=host):
+                self.assertTrue(host_problems([host]))
+
+
+def review(items: list[str], failing: str = "", findings: Any = ()) -> dict[str, Any]:
+    return {
+        "itens": [
+            {
+                "id": item,
+                "situacao": "falha" if item == failing else "atende",
+                "evidencia": f"evidência de {item} em a.py",
+            }
+            for item in items
+        ],
+        "achados": list(findings),
+    }
+
 
 class FakeFactory:
     """Every port in memory. Each list says what happens in the next attempts."""
 
-    def __init__(self, state: FileState) -> None:
-        self.state = state
-        self.calls: list[tuple[str, str | None, str]] = []
+    def __init__(self) -> None:
+        self.opened: list[Task] = []
         self.changes = [Change("backend/src/tasks/api.py", ADDED, "x")]
         self.test_changes = [
             Change("backend/tests/test_tasks.py", ADDED, " ".join(f"[{c}]" for c in CRITERIA))
         ]
         self.verifications: list[CheckResult] = []
         self.reserved_failures: list[list[str]] = []
-        self.findings: list[dict[str, Any]] = []
-        self.plan = {"fatias": [make_slice()]}
-        self.cost = 0.5
-        self.failure: LineStopped | None = None
-        self.saved: list[dict[str, Any]] = []
+        self.answers: dict[str, dict[str, Any]] = {
+            "fatiar": {"fatias": [make_slice()]},
+            "cenarios": {
+                "cenarios": [{"id": f"R{n}", "criterio": c} for n, c in enumerate(CRITERIA)]
+            },
+            "revisar-correcao": review(CRITERIA),
+            "revisar-seguranca": review(list(SECURITY_ITEMS)),
+        }
         self.commits: list[str] = []
-        self.content = "v1"
+        self.files = self.content = "v1"
         self.body = ""
 
-    def run(
-        self, role: str, agent: str | None, prompt: str, budget: float, schema: str | None = None
-    ) -> AgentResult:
-        self.calls.append((role, agent, prompt))
-        if self.failure:
-            raise self.failure
-        scenarios = [{"id": f"R{n}", "criterio": c} for n, c in enumerate(CRITERIA)]
-        if schema == "revisao":
-            findings = self.findings.pop(0) if self.findings else {"achados": []}
-            return AgentResult(self.cost, findings)
-        answers = {"plano": self.plan, "cenarios": {"cenarios": scenarios}}
-        return AgentResult(self.cost, answers[schema] if schema else None)
+    # Workshop and tasks
+    def run(self, task: Task) -> None: ...
 
-    def open(self, name: str) -> None: ...
+    def answer(self, task: Task) -> dict[str, Any]:
+        return self.answers[task.station]
+
+    def close(self, task: Task) -> None: ...
+
+    # Workspace. The two protocols have `open` and `seal`, told apart by the argument.
+    def open(self, target: Any) -> None:
+        if isinstance(target, Task):
+            self.opened.append(target)
+
+    def seal(self, task: Task | None = None) -> str:
+        return json.dumps(self.answers.get(task.station)) if task else self.files
 
     def discard(self) -> None: ...
 
     def collect(self) -> list[Change]:
-        return self.test_changes if self.calls[-1][0] == "tests" else self.changes
+        return self.changes if self.commits else self.test_changes
 
     def added_tests(self) -> list[str]:
         return [change.added_text for change in self.test_changes]
@@ -218,21 +277,18 @@ class FakeFactory:
     def diff(self) -> str:
         return "diff"
 
+    # Checks, reserved scenarios and delivery
     def verify(self) -> CheckResult:
         return self.verifications.pop(0) if self.verifications else CheckResult(True, "")
 
     def run_reserved(self, slice_id: str) -> list[str]:
         return self.reserved_failures.pop(0) if self.reserved_failures else []
 
-    def save(self, slice_id: str, scenarios: list[dict[str, Any]]) -> None:
-        self.saved = scenarios
+    def save(self, slice_id: str, scenarios: list[dict[str, Any]]) -> None: ...
 
     def open_pull_request(self, item: Any, body: str) -> str:
         self.body = body
         return "https://example.com/pr/1"
-
-    def builds(self) -> list[str]:
-        return [prompt for role, _, prompt in self.calls if role == "build"]
 
 
 class AssemblyTest(unittest.TestCase):
@@ -240,133 +296,265 @@ class AssemblyTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.state = FileState(Path(folder.name))
-        self.fake = FakeFactory(self.state)
-        fake = self.fake
+        self.fake = fake = FakeFactory()
         ports = Ports(fake, fake, fake, fake, self.state, fake, render, lambda text: None)
-        self.line = Assembly(ORDER | {"teto_gasto_usd": 100}, ports, run_budget=5)
+        self.line = Assembly(ORDER, ports)
 
     def start(self) -> None:
-        self.line.plan()
+        self.line.work(None, self.fake)
+        self.line.check(None)
         self.line.approve_plan()
+
+    def step(self) -> str:
+        self.line.work("S1", self.fake)
+        return self.line.check("S1")
+
+    def until(self, station: str) -> None:
+        while self.line.open_task("S1").station != station:
+            self.step()
+
+    def progress(self) -> dict[str, Any]:
+        return self.state.load()["slices"]["S1"]
 
     def test_goes_from_order_to_pull_request(self) -> None:
         self.start()
-        self.assertEqual(self.line.run_slice("S1"), "https://example.com/pr/1")
+        stations = []
+        for _ in range(5):
+            stations.append(self.line.open_task("S1").station)
+            message = self.step()
         self.assertEqual(
-            [agent for _, agent, _ in self.fake.calls],
-            [
-                None,
-                "data-squad:qa-engineer",
-                None,
-                "data-squad:backend-engineer",
-                "data-squad:code-reviewer",
-                "data-squad:security-reviewer",
-            ],
+            stations, ["testes", "cenarios", "construir", "revisar-correcao", "revisar-seguranca"]
         )
+        self.assertEqual(message, "PR aberto: https://example.com/pr/1")
         self.assertEqual(len(self.fake.commits), 2)
-        self.assertIn("US$ 2.50", self.fake.body)
-        self.assertNotIn("{{", self.fake.body)
+        self.assertIn("Nenhuma foi necessária.", self.fake.body)
+        for text in [self.fake.body, *(task.instructions for task in self.fake.opened)]:
+            self.assertNotIn("{{", text)
+        with self.assertRaisesRegex(LineStopped, "já foi entregue"):
+            self.step()
+
+    def test_only_tests_and_construction_may_write(self) -> None:
+        self.start()
+        self.until("revisar-seguranca")
+        self.assertEqual(
+            {task.station for task in self.fake.opened if task.writable}, {"testes", "construir"}
+        )
 
     def test_needs_approved_plan(self) -> None:
-        self.line.plan()
+        self.line.check(None)
         with self.assertRaisesRegex(LineStopped, "não foi aprovado"):
-            self.line.run_slice("S1")
+            self.step()
+
+    def test_work_outside_the_workshop_needs_approval(self) -> None:
+        self.start()
+        self.until("construir")
+        with self.assertRaisesRegex(LineStopped, "fora da oficina"):
+            self.line.check("S1")
+        self.line.approve("S1", "fiz à mão")
+        self.line.check("S1")
+        self.assertEqual(self.progress()["station"], "revisar-correcao")
+
+    def test_change_after_the_workshop_needs_approval(self) -> None:
+        self.start()
+        self.until("construir")
+        self.line.work("S1", self.fake)
+        self.fake.files = "alterado depois"
+        with self.assertRaisesRegex(LineStopped, "fora da oficina"):
+            self.line.check("S1")
+
+    def test_idle_tool_does_not_seal_a_change_made_outside(self) -> None:
+        self.start()
+        self.until("construir")
+        self.fake.files = "alterado antes"
+        for _ in range(2):
+            self.line.work("S1", self.fake)
+            with self.assertRaisesRegex(LineStopped, "fora da oficina"):
+                self.line.check("S1")
+
+    def test_answer_swapped_after_the_workshop_needs_approval(self) -> None:
+        self.start()
+        self.until("revisar-seguranca")
+        self.fake.answers["revisar-seguranca"] = review(list(SECURITY_ITEMS), failing="SEG2")
+        self.line.work("S1", self.fake)
+        self.fake.answers["revisar-seguranca"] = review(list(SECURITY_ITEMS))
+        with self.assertRaisesRegex(LineStopped, "fora da oficina"):
+            self.line.check("S1")
 
     def test_builder_learns_only_the_failed_criterion(self) -> None:
         self.start()
+        self.until("construir")
+        self.assertIn("Primeira tentativa.", self.line.open_task("S1").instructions)
         self.fake.reserved_failures = [[CRITERIA[0]]]
-        self.line.run_slice("S1")
-        first, second = self.fake.builds()
-        self.assertIn("Primeira tentativa.", first)
-        self.assertIn(f"[{CRITERIA[0]}]", second)
-        self.assertNotIn("R0", second)
+        self.step()
+        task = self.line.open_task("S1")
+        self.assertEqual((task.station, task.attempt), ("construir", 2))
+        self.assertIn(f"Critérios não atendidos:\n[{CRITERIA[0]}]", task.instructions)
+        self.assertNotIn("R0", task.instructions)
 
     def test_serious_finding_goes_back_and_minor_one_does_not(self) -> None:
-        self.start()
         finding = {"arquivo": "a.py", "linha": 3, "cenario": "vaza dados"}
-        clean: dict[str, Any] = {"achados": []}
-        self.fake.findings = [
-            {"achados": [finding | {"severidade": "alto"}]},
-            clean,
-            clean,
-            {"achados": [finding | {"severidade": "medio"}]},
-        ]
-        self.line.run_slice("S1")
-        self.assertEqual(len(self.fake.builds()), 2)
-        self.assertIn("a.py:3 vaza dados", self.fake.builds()[1])
+        for severity, station in (("alto", "construir"), ("medio", "revisar-seguranca")):
+            with self.subTest(severity=severity):
+                self.setUp()
+                self.start()
+                self.until("revisar-correcao")
+                findings = [finding | {"severidade": severity}]
+                self.fake.answers["revisar-correcao"] = review(CRITERIA, findings=findings)
+                self.step()
+                task = self.line.open_task("S1")
+                self.assertEqual(task.station, station)
+        self.assertNotIn("vaza dados", task.instructions)
 
-    def test_stops_after_three_attempts(self) -> None:
+    def test_failed_security_item_goes_back(self) -> None:
         self.start()
+        self.until("revisar-seguranca")
+        self.fake.answers["revisar-seguranca"] = review(list(SECURITY_ITEMS), failing="SEG2")
+        self.step()
+        task = self.line.open_task("S1")
+        self.assertEqual(task.station, "construir")
+        self.assertIn("[SEG2]", task.instructions)
+
+    def test_incomplete_review_is_refused(self) -> None:
+        self.start()
+        self.until("revisar-seguranca")
+        items = list(SECURITY_ITEMS)
+        for given in (items[1:], [*items, items[0]], [*items, "SEG99"]):
+            with self.subTest(given=given):
+                self.fake.answers["revisar-seguranca"] = review(given)
+                with self.assertRaisesRegex(LineStopped, "incompleta"):
+                    self.step()
+        self.assertEqual(self.fake.body, "")
+
+    def test_stops_after_three_attempts_until_approved(self) -> None:
+        self.start()
+        self.until("construir")
         self.fake.verifications = [CheckResult(False, "testes falharam")] * 3
+        self.step()
+        self.step()
         with self.assertRaisesRegex(LineStopped, "falhou 3 vezes"):
-            self.line.run_slice("S1")
-        self.assertEqual(len(self.fake.builds()), 3)
+            self.step()
+        with self.assertRaisesRegex(LineStopped, "espera a sua aprovação"):
+            self.line.open_task("S1")
+        self.line.approve("S1", "mais três")
+        self.assertEqual(self.line.open_task("S1").attempt, 4)
 
     def test_refused_file_never_reaches_the_checks(self) -> None:
         self.start()
+        self.until("construir")
         self.fake.changes = [Change("verificar.sh", MODIFIED)]
         self.fake.verify = lambda: self.fail("executou arquivo alterado")  # type: ignore[method-assign]
-        with self.assertRaises(LineStopped):
-            self.line.run_slice("S1")
-        self.assertIn("verificar.sh", self.fake.builds()[1])
+        self.assertIn("arquivo protegido", self.step())
 
-    def test_approval_is_for_the_exact_content_and_does_not_pay_again(self) -> None:
+    def test_approval_is_for_the_exact_content(self) -> None:
         self.start()
+        self.until("construir")
         self.fake.changes = [Change("backend/src/accounts/api.py", MODIFIED)]
         with self.assertRaisesRegex(LineStopped, "sua aprovação"):
-            self.line.run_slice("S1")
+            self.step()
         self.line.approve("S1", "conferi o login")
         self.fake.content = "v2"
         with self.assertRaisesRegex(LineStopped, "sua aprovação"):
-            self.line.run_slice("S1")
+            self.line.check("S1")
         self.line.approve("S1", "conferi de novo")
-        self.line.run_slice("S1")
-        self.assertEqual(len(self.fake.builds()), 1)
-        self.assertIn("conferi de novo", self.fake.body)
+        self.line.check("S1")
+        self.until("revisar-seguranca")
+        self.step()
+        self.assertIn("toca em contas e autenticação: conferi de novo", self.fake.body)
 
-    def test_nothing_to_approve(self) -> None:
+    def test_nothing_to_approve_and_reason_is_required(self) -> None:
         self.start()
         with self.assertRaisesRegex(LineStopped, "não está esperando"):
             self.line.approve("S1", "ok")
+        with self.assertRaisesRegex(LineStopped, "motivo"):
+            self.line.approve("S1", " ")
 
     def test_test_without_criterion_is_not_accepted(self) -> None:
         self.start()
         self.fake.test_changes = [Change("backend/tests/test_tasks.py", ADDED, "sem nada")]
         with self.assertRaisesRegex(LineStopped, "sem teste visível"):
-            self.line.run_slice("S1")
+            self.step()
         self.assertEqual(self.fake.commits, [])
 
-    def test_spending_limit_of_the_order(self) -> None:
-        self.fake.cost = 100
+    def test_code_changed_after_the_checks_is_not_delivered(self) -> None:
         self.start()
-        with self.assertRaisesRegex(LineStopped, "teto de gasto"):
-            self.line.run_slice("S1")
+        self.until("revisar-seguranca")
+        self.fake.content = "outro"
+        with self.assertRaisesRegex(LineStopped, "mudou depois de verificado"):
+            self.step()
+        self.assertEqual(self.fake.body, "")
 
-    def test_failed_agent_run_is_charged(self) -> None:
-        self.fake.failure = AgentFailed("parou", 1.25)
-        with self.assertRaises(LineStopped):
-            self.line.plan()
-        self.assertEqual(self.state.spent(), 1.25)
 
-    def test_delivered_slice_does_not_run_again(self) -> None:
-        self.start()
-        self.line.run_slice("S1")
-        with self.assertRaisesRegex(LineStopped, "já foi entregue"):
-            self.line.run_slice("S1")
+class TaskFoldersTest(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.tasks = TaskFolders(lambda: self.root)
+        self.task = Task("revisar-seguranca", 1, "faça", "revisao")
+        self.tasks.open(self.task)
+        self.path = self.tasks.folder(self.task) / "saida" / "resposta.json"
+
+    def test_reads_an_answer_in_the_standard(self) -> None:
+        self.path.write_text(json.dumps(review(["SEG1"])))
+        self.assertEqual(self.tasks.answer(self.task), review(["SEG1"]))
+        self.assertTrue((self.tasks.folder(self.task) / "entrada/esquema.json").is_file())
+
+    def test_refuses_anything_else(self) -> None:
+        for text in ("", "não é json", "{}", "[]", '{"itens": [], "achados": []}', '{"itens": 1}'):
+            with self.subTest(text=text):
+                self.path.write_text(text)
+                with self.assertRaises(LineStopped):
+                    self.tasks.answer(self.task)
+
+    def test_refuses_missing_answer_and_link(self) -> None:
+        with self.assertRaisesRegex(LineStopped, "Falta a resposta"):
+            self.tasks.answer(self.task)
+        self.path.symlink_to("/etc/passwd")
+        with self.assertRaisesRegex(LineStopped, "arquivo comum"):
+            self.tasks.answer(self.task)
+
+
+class ToolFolderTest(unittest.TestCase):
+    """Everything here is refused before any container exists."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.tool = Path(folder.name) / "ferramenta"
+        self.tool.mkdir()
+        for name in ("Dockerfile", "comando.sh", "rede"):
+            (self.tool / name).touch()
+
+    def assert_refused(self, reason: str, service: Path = Path("/servico")) -> None:
+        workshop = ContainerWorkshop(service, self.tool, lambda: self.tool, lambda _: self.tool)
+        with self.assertRaisesRegex(LineStopped, reason):
+            workshop.run(Task("construir", 1, ""))
+
+    def test_refuses_tool_outside_the_standard(self) -> None:
+        (self.tool / "rede").write_text("*.example.com\n")
+        self.assert_refused("Rede da ferramenta recusada")
+        (self.tool / "comando.sh").unlink()
+        self.assert_refused("falta")
+
+    def test_refuses_readable_credentials_and_tool_inside_the_service(self) -> None:
+        self.assert_refused("dentro do serviço", self.tool.parent.resolve())
+        (self.tool / "credenciais.env").touch(0o644)
+        (self.tool / "credenciais.env").chmod(0o644)
+        self.assert_refused("chmod 600")
 
 
 class SummaryTest(unittest.TestCase):
-    def test_plan_and_slices_have_separate_costs(self) -> None:
+    def test_plan_and_slices_are_separate(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             state = FileState(Path(folder))
-            state.record("fatiar", None, 1, "ok")
-            state.record("construir-backend", "S1", 2, "ok")
+            state.save({"slices": {"S1": {"attempt": 2, "station": "construir"}}})
+            state.record("fatiar", None, "ok")
+            state.record("verificar", "S1", "falhou")
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 show_summary(state)
-        costs = [line.split()[1] for line in output.getvalue().splitlines()[1:3]]
-        self.assertEqual(costs, ["1.00", "2.00"])
-        self.assertIn("Total: US$ 3.00", output.getvalue())
+        rows = [line.split() for line in output.getvalue().splitlines()[1:]]
+        self.assertEqual(rows, [["-", "0", "0", "0", "plano"], ["S1", "2", "1", "0", "construir"]])
 
 
 class CreateServiceTest(unittest.TestCase):
@@ -374,19 +562,6 @@ class CreateServiceTest(unittest.TestCase):
         for name in ("../pedidos/modelo", "/etc/passwd", "inexistente"):
             with self.subTest(name=name), self.assertRaisesRegex(LineStopped, "Não há pedido"):
                 create_service(name)
-
-
-class AgentAnswerTest(unittest.TestCase):
-    def test_reads_cost_and_answer(self) -> None:
-        payload = {"total_cost_usd": 0.1, "subtype": "success", "structured_output": {"a": 1}}
-        self.assertEqual(parse_result(json.dumps(payload), ""), AgentResult(0.1, {"a": 1}))
-
-    def test_error_is_not_an_answer(self) -> None:
-        payload = {"total_cost_usd": 0.1, "subtype": "success", "is_error": True, "result": "401"}
-        with self.assertRaises(AgentFailed):
-            parse_result(json.dumps(payload), "")
-        with self.assertRaisesRegex(LineStopped, "travas"):
-            parse_result("", "As travas do agente não estão ativas.")
 
 
 class ContainsTest(unittest.TestCase):
@@ -462,6 +637,12 @@ class WorkspaceTest(unittest.TestCase):
         (self.agent / ".git").mkdir()
         (self.agent / ".git/config").write_text("[core]\n\tfsmonitor = touch /tmp/x\n")
         self.assertEqual(self.workspace.collect(), [])
+
+    def test_seal_follows_every_file(self) -> None:
+        before = self.workspace.seal()
+        self.assertEqual(self.workspace.seal(), before)
+        (self.agent / "novo.txt").write_text("x")
+        self.assertNotEqual(self.workspace.seal(), before)
 
     def test_refuses_links(self) -> None:
         (self.agent / "atalho").symlink_to("/etc/passwd")

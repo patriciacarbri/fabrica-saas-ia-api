@@ -2,6 +2,9 @@ Divida o pedido abaixo em fatias pequenas de entrega. O serviço já existe em `
 criado a partir de um molde com cadastro, login, organizações (clientes), papéis, convites
 e auditoria. Leia `/work/README.md` e o código do molde antes de responder. Não altere nada.
 
+Grave a resposta em `/saida/resposta.json`, no formato de `/tarefa/esquema.json`. Fora do
+formato, ela é recusada.
+
 Regras:
 
 - Cada fatia entrega algo que uma pessoa consegue usar ou testar, e cabe em um PR que se

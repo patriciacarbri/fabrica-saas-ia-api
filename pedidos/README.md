@@ -4,7 +4,8 @@ Um pedido é um arquivo YAML que descreve um serviço. É a única entrada da
 fábrica: pedido incompleto não entra na linha.
 
 1. Copie o modelo: `cp pedidos/modelo.yaml pedidos/meu-servico.yaml`
-2. Troque cada `[PREENCHER]`. Os comentários do modelo explicam os campos.
+2. Troque cada `[PREENCHER]`. Os comentários do modelo explicam os campos, e
+   `ESPECIFICAR.md` traz um roteiro de perguntas.
 3. Na raiz do repositório, valide: `python3 -m linha.intake pedidos/meu-servico.yaml`
 
 O comando lista os problemas com o caminho de cada campo. Primeiro confere o

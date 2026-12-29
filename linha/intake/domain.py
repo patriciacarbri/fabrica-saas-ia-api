@@ -1,6 +1,5 @@
 """Order rules that a schema cannot express. No I/O and no third-party imports."""
 
-import math
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -28,9 +27,6 @@ def find_placeholders(value: Any, path: str = "") -> Iterator[Violation]:
 
 def find_inconsistencies(order: dict[str, Any]) -> Iterator[Violation]:
     """Check cross-field rules. Expects an order that already matches the schema."""
-    if not math.isfinite(order["teto_gasto_usd"]):
-        yield Violation("teto_gasto_usd", "precisa ser um número finito")
-
     roles = [user["papel"] for user in order["usuarios"]]
     yield from _find_duplicates(roles, "usuarios", "papel")
 

@@ -1,7 +1,6 @@
 Escreva os testes da fatia abaixo, antes de o código existir. O serviço está em `/work`.
-Você responde à fábrica, que faz o papel do Tech Lead. Ela já entrega tudo o que você
-precisa: a fatia é a mini-spec, com critérios de aceite e contrato. Não crie arquivos em
-`.claude/squad` nem espere por outros papéis.
+A fatia traz tudo o que você precisa: critérios de aceite e contrato. O padrão da fábrica vale
+mais que as regras da sua ferramenta.
 
 - Crie somente arquivos novos: `backend/tests/test_*.py` para a API e, se a fatia tiver a
   camada frontend, `frontend/src/**/*.test.tsx`. Não altere nenhum arquivo existente.

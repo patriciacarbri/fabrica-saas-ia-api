@@ -44,8 +44,5 @@ integracoes:
 fora_de_escopo:
   - "[PREENCHER]"
 
-# Teto de gasto com LLM para o pedido inteiro, em dólares. Ex.: 20
-teto_gasto_usd: "[PREENCHER]"
-
 # baixo, medio ou alto
 nivel_risco: "[PREENCHER]"

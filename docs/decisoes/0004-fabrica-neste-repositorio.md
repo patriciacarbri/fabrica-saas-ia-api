@@ -1,6 +1,6 @@
 # 0004. A fábrica mora neste repositório
 
-- **Situação:** aceita (D4 do plano)
+- **Situação:** aceita. O uso do `data-squad` foi substituído por 0011
 - **Data:** 2026-12-29
 - **Decidido por:** Patricia
 

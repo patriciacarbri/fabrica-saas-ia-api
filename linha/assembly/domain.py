@@ -108,9 +108,18 @@ WRITABLE = (
     "frontend/src/*",
     "README.md",
 )
+# Python runs a .pth or .so without anyone importing it by name.
+SOURCES = ("backend/src/*", "backend/tests/*", "frontend/src/*")
+SOURCE_TYPES = ("*.py", "*.ts", "*.tsx", "*.css", "*.json", "*.svg", "*.html", "*.txt", "*.md")
 TESTS = ("backend/tests/*", "*.test.ts", "*.test.tsx")
 # Files that change how every test runs, even when they are new.
-TEST_CONTROL = ("*conftest.py", "*/__mocks__/*", "*setupTests.*")
+TEST_CONTROL = (
+    "*conftest.py",
+    "*/__mocks__/*",
+    "*setupTests.*",
+    "*sitecustomize.py",
+    "*usercustomize.py",
+)
 SENSITIVE = {
     "backend/src/config/*": "configuração de segurança e autenticação",
     "backend/src/accounts/*": "contas e autenticação",
@@ -133,6 +142,17 @@ SILENCED_CHECK = re.compile(
 RISKY_MIGRATION = re.compile(
     r"\b(RemoveField|DeleteModel|RenameField|RenameModel|AlterField|AlterModelTable|RemoveConstraint"
     r"|RunSQL|RunPython|SeparateDatabaseAndState)\b|\b(DROP|TRUNCATE|DISABLE)\b"
+)
+# Characters that make a person read something different from what the machine executes.
+HIDDEN_TEXT = re.compile(
+    r"[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]"
+)
+RISKY_CODE = re.compile(
+    r"auth\s*=\s*(None|\[\])|csrf_exempt|mark_safe|\b(eval|exec|__import__)\(|\bnew Function\b"
+    r"|\b(subprocess|importlib|pickle|marshal|ctypes)\b|os\.(system|popen|environ|getenv|exec|spawn)"
+    r"|\.(raw|extra)\(|RawSQL|\.cursor\(|BYPASSRLS|SECURITY DEFINER"
+    r"|\b(import|from) (socket|requests|httpx|aiohttp|urllib|http\.client|smtplib)\b"
+    r"|dangerouslySetInnerHTML|innerHTML|document\.write|\blocalStorage\b"
 )
 
 
@@ -161,6 +181,12 @@ def inspect_changes(changes: Iterable[Change], sensitive_slice: bool = False) ->
         if not matches(path, WRITABLE):
             refusals.append(f"{path}: arquivo protegido, desfaça a mudança")
             continue
+        if matches(path, SOURCES) and not matches(path, SOURCE_TYPES):
+            refusals.append(f"{path}: tipo de arquivo não permitido no código")
+            continue
+        if HIDDEN_TEXT.search(change.added_text):
+            refusals.append(f"{path}: contém caracteres invisíveis ou de controle")
+            continue
         if matches(path, TESTS) and not new:
             approvals.append(f"{path}: teste existente {change.kind}")
         if matches(path, TEST_CONTROL):
@@ -169,6 +195,9 @@ def inspect_changes(changes: Iterable[Change], sensitive_slice: bool = False) ->
             approvals.append(f"{path}: teste pulado")
         if SILENCED_CHECK.search(change.added_text):
             approvals.append(f"{path}: aviso de verificação silenciado")
+        risky = RISKY_CODE.search(change.added_text)
+        if risky and matches(path, SOURCES) and not matches(path, TESTS):
+            approvals.append(f"{path}: usa recurso perigoso ({risky.group().strip()})")
         if "/migrations/" in path and (not new or RISKY_MIGRATION.search(change.added_text)):
             approvals.append(f"{path}: migration que pode alterar ou perder dados")
         approvals += [
@@ -184,15 +213,43 @@ def inspect_changes(changes: Iterable[Change], sensitive_slice: bool = False) ->
     return GateResult(tuple(refusals), tuple(approvals), tuple(paths))
 
 
-def inspect_test_station(changes: Iterable[Change]) -> list[str]:
-    """The test author may only add tests."""
+def inspect_test_station(changes: list[Change]) -> list[str]:
+    """Whoever writes the tests may only add tests."""
     return [
         f"{c.path}: esta estação só pode criar arquivos de teste novos"
         for c in changes
         if c.kind is not ChangeKind.ADDED
         or not matches(c.path, TESTS)
         or matches(c.path, TEST_CONTROL)
-    ]
+    ] + list(inspect_changes(changes).refusals)
+
+
+# --- Reviews --------------------------------------------------------------------------------
+
+# Every review answers all of these, with evidence. OWASP API Security Top 10:2023 and Top 10:2025.
+SECURITY_ITEMS = {
+    "SEG1": "Toda rota exige autenticação e o papel certo (API2, API5, A01, A07)",
+    "SEG2": "Uma organização não lê, altera nem apaga dados de outra (API1, A01)",
+    "SEG3": "Toda entrada é validada, sem injeção em SQL, HTML ou comandos (A05)",
+    "SEG4": "A resposta e a escrita só expõem os campos necessários (API3)",
+    "SEG5": "Dados pessoais, senhas e segredos não aparecem em código, erro ou registro (A04, A09)",
+    "SEG6": "Há limite para listas, tamanhos e repetição de operações (API4, API6)",
+    "SEG7": "Endereços e dados de terceiros são validados, com tempo limite (API7, API10)",
+    "SEG8": "Um erro no meio da operação nega o acesso e desfaz o que ficou pela metade (A10)",
+}
+
+
+def review_problems(items: Iterable[str], answers: Iterable[dict[str, Any]]) -> list[str]:
+    """A review that skips or repeats an item is not a review."""
+    items, given = list(items), [answer["id"] for answer in answers]
+    problems = [f"item {i} sem resposta" for i in items if i not in given]
+    problems += [f"item {i} repetido" for i in _repeated(given)]
+    problems += [f"item {i} não existe" for i in sorted(set(given) - set(items))]
+    return problems
+
+
+def failed_items(answers: Iterable[dict[str, Any]]) -> list[str]:
+    return [f"[{a['id']}] {a['evidencia']}" for a in answers if a["situacao"] == "falha"]
 
 
 def blocking_findings(findings: Iterable[dict[str, Any]]) -> list[str]:
@@ -201,3 +258,35 @@ def blocking_findings(findings: Iterable[dict[str, Any]]) -> list[str]:
         for f in findings
         if f["severidade"] in BLOCKING_SEVERITIES
     ]
+
+
+# --- Workshop -------------------------------------------------------------------------------
+
+HOST = re.compile(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
+# Publishing is the line's job, and packages are a decision of Patricia's.
+FORBIDDEN_HOSTS = (
+    "github.com",
+    "githubusercontent.com",
+    "gitlab.com",
+    "bitbucket.org",
+    "pypi.org",
+    "pythonhosted.org",
+    "npmjs.org",
+    "npmjs.com",
+)
+
+
+def hosts_of(text: str) -> list[str]:
+    lines = (line.split("#")[0].strip() for line in text.splitlines())
+    return [line for line in lines if line]
+
+
+def host_problems(hosts: Iterable[str]) -> list[str]:
+    """Exact names only: a wildcard or an address would open more than what was reviewed."""
+    problems = []
+    for host in hosts:
+        if not HOST.fullmatch(host):
+            problems.append(f"{host}: use o nome completo, em minúsculas, sem * nem endereço IP")
+        elif any(host == name or host.endswith(f".{name}") for name in FORBIDDEN_HOSTS):
+            problems.append(f"{host}: destino proibido na oficina")
+    return problems

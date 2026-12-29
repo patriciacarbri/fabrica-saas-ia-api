@@ -40,7 +40,7 @@ class GitWorkspace:
     def open(self, name: str) -> None:
         """Create the clone and the agent's copy, or reuse those of an interrupted run."""
         folder = self._runs / name
-        self.clone, self.agent_dir = folder / "clone", folder / "agente"
+        self.clone, self.agent_dir = folder / "clone", folder / "trabalho"
         if (folder / "pronto").exists():
             return
         shutil.rmtree(folder, ignore_errors=True)
@@ -123,6 +123,15 @@ class GitWorkspace:
         literal = [f":(literal){path}" for path in paths]
         diff = git(self.clone, "diff", "--cached", "--binary", "--no-renames", "--", *literal)
         return hashlib.sha256(diff.encode()).hexdigest()
+
+    def seal(self) -> str:
+        """Identify the exact content of the work folder, committed or not."""
+        digest = hashlib.sha256()
+        for relative in sorted(self._safe_files()):
+            content = (self.agent_dir / relative).read_bytes()
+            digest.update(f"{relative}\0{len(content)}\0".encode())
+            digest.update(content)
+        return digest.hexdigest()
 
     def commit(self, message: str) -> None:
         git(self.clone, "commit", "--quiet", "--no-verify", "--message", message)
