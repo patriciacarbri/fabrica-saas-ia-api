@@ -22,11 +22,12 @@ def git(folder: Path, *arguments: str) -> str:
     result = subprocess.run(
         ["git", "-C", str(folder), "-c", "core.quotePath=false", *arguments],
         capture_output=True,
-        text=True,
     )
     if result.returncode:
-        raise LineStopped(f"git {arguments[0]} falhou: {result.stderr.strip()}")
-    return result.stdout
+        reason = result.stderr.decode(errors="replace").strip()
+        raise LineStopped(f"git {arguments[0]} falhou: {reason}")
+    # Decoded here because text mode would turn every carriage return into a line break.
+    return result.stdout.decode()
 
 
 class GitWorkspace:
@@ -103,8 +104,12 @@ class GitWorkspace:
         for status, path in zip(fields[::2], fields[1::2], strict=False):
             diff = git(self.clone, "diff", "--cached", "--unified=0", "--", f":(literal){path}")
             _, _, body = diff.partition("\n@@ ")
-            added = [line[1:] for line in body.splitlines() if line.startswith("+")]
-            changes.append(Change(path, kinds.get(status, ChangeKind.MODIFIED), "\n".join(added)))
+            # Not splitlines(): what follows an unusual line break would lose its sign and vanish.
+            _, *lines = body.split("\n")  # The first line is the rest of the header.
+            added, removed = (
+                "\n".join(line[1:] for line in lines if line.startswith(sign)) for sign in "+-"
+            )
+            changes.append(Change(path, kinds.get(status, ChangeKind.MODIFIED), added, removed))
         return changes
 
     def added_tests(self) -> list[str]:

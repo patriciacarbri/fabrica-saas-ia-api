@@ -122,6 +122,26 @@ class GatekeeperTest(unittest.TestCase):
             with self.subTest(path=change.path, text=change.added_text):
                 self.assertTrue(inspect_changes([change]).approvals)
 
+    def test_entry_point_accepts_only_the_registration_of_routers(self) -> None:
+        path = "backend/src/config/api.py"
+        registration = (
+            "from tasks.adapters.api import router as tasks_router\n"
+            'api.add_router("", tasks_router)'
+        )
+        self.assertEqual(inspect_changes([Change(path, MODIFIED, registration)]).approvals, ())
+        for change in (
+            Change(path, MODIFIED, "    auth=None,", "    auth=OrganizationSession(),"),
+            Change(path, MODIFIED, "", "    auth=OrganizationSession(),"),
+            Change(path, MODIFIED, 'api.add_router("", tasks_router, auth=None)'),
+            Change(path, MODIFIED, f"{registration}\napi.auth = None"),
+            Change(path, MODIFIED, 'api.add_router("", tasks_router); setattr(api, "auth", None)'),
+            Change(path, DELETED),
+            Change("backend/src/config/urls.py", MODIFIED, "", "admin.site.login = ..."),
+            Change("backend/src/config/middleware.py", ADDED, "x = 1"),
+        ):
+            with self.subTest(path=change.path, text=change.added_text):
+                self.assertTrue(inspect_changes([change]).approvals)
+
     def test_approval_covers_the_flagged_files_or_the_whole_sensitive_slice(self) -> None:
         changes = [
             Change("backend/src/tasks/api.py", ADDED),
@@ -415,6 +435,13 @@ class WorkspaceTest(unittest.TestCase):
             },
         )
         self.assertEqual(self.workspace.added_tests(), ["[F1-C1]"])
+
+    def test_shows_removed_lines_and_unusual_line_breaks(self) -> None:
+        # Python also ends a line at a carriage return, so nothing after it may be left out.
+        (self.agent / "backend/tests/test_a.py").write_bytes(b"b = 1\rc = 2\x0cd = 3\n")
+        [change] = self.workspace.collect()
+        self.assertEqual(change.added_text, "b = 1\rc = 2\x0cd = 3")
+        self.assertEqual(change.removed_text, "a = 1")
 
     def test_fingerprint_follows_only_the_presented_files(self) -> None:
         test = self.agent / "backend/tests/test_a.py"

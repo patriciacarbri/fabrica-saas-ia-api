@@ -23,6 +23,7 @@ class Change:
     path: str
     kind: ChangeKind
     added_text: str = ""
+    removed_text: str = ""
 
 
 @dataclass(frozen=True)
@@ -111,7 +112,7 @@ TESTS = ("backend/tests/*", "*.test.ts", "*.test.tsx")
 # Files that change how every test runs, even when they are new.
 TEST_CONTROL = ("*conftest.py", "*/__mocks__/*", "*setupTests.*")
 SENSITIVE = {
-    "backend/src/config/settings.py": "configuração de segurança",
+    "backend/src/config/*": "configuração de segurança e autenticação",
     "backend/src/accounts/*": "contas e autenticação",
     "backend/src/organizations/*": "clientes e permissões",
     "backend/src/shared/*": "separação entre clientes",
@@ -119,6 +120,11 @@ SENSITIVE = {
     "frontend/src/services/auth.ts": "autenticação",
     "frontend/src/services/csrf.ts": "autenticação",
 }
+# Every module registers its router here, next to the authentication of the whole API.
+ENTRY_POINT = "backend/src/config/api.py"
+ROUTER_REGISTRATION = re.compile(
+    r"from [\w.]+ import router as \w+_router|api\.add_router\([^=;()]*\)"
+)
 SKIPPED_TEST = re.compile(r"pytest\.(mark\.)?(skip|xfail)|importorskip|\.(skip|only|todo|fails)\b")
 SILENCED_CHECK = re.compile(
     r"#\s*(noqa|nosec|type:\s*ignore)|ruff:\s*noqa|mypy:|eslint-disable|@ts-(ignore|expect-error|nocheck)"
@@ -132,6 +138,17 @@ RISKY_MIGRATION = re.compile(
 
 def matches(path: str, patterns: Iterable[str]) -> bool:
     return any(fnmatchcase(path, pattern) for pattern in patterns)
+
+
+def only_registers_routers(change: Change) -> bool:
+    lines = [line for line in change.added_text.split("\n") if line.strip()]
+    return (
+        change.path == ENTRY_POINT
+        and change.kind is ChangeKind.MODIFIED
+        and not change.removed_text.strip()
+        and bool(lines)
+        and all(ROUTER_REGISTRATION.fullmatch(line) for line in lines)
+    )
 
 
 def inspect_changes(changes: Iterable[Change], sensitive_slice: bool = False) -> GateResult:
@@ -157,7 +174,7 @@ def inspect_changes(changes: Iterable[Change], sensitive_slice: bool = False) ->
         approvals += [
             f"{path}: toca em {reason}"
             for pattern, reason in SENSITIVE.items()
-            if fnmatchcase(path, pattern)
+            if fnmatchcase(path, pattern) and not only_registers_routers(change)
         ]
         if len(approvals) > before:
             paths.append(path)

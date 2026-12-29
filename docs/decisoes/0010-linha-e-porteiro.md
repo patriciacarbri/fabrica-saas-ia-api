@@ -19,7 +19,8 @@ porteiro confia.
   documentação. Todo o resto é trava.
 - Pedem aprovação: teste existente alterado ou removido, teste pulado, aviso silenciado,
   migration que altera ou perde dados, contas, permissões, separação entre clientes,
-  auditoria e configuração. A aprovação vale só para as mudanças apresentadas.
+  auditoria e configuração. Em `config/api.py`, onde fica a autenticação da API inteira, só
+  registrar o módulo novo dispensa aprovação. A aprovação vale só para as mudanças apresentadas.
 - Cenários reservados são YAML executado por HTTP, sem código gerado rodando fora do
   container.
 - `verificar.sh` ganhou busca de segredos (gitleaks 8.30.1), dependências vulneráveis
