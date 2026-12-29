@@ -256,7 +256,7 @@ Nenhuma impede a etapa A. Sem resposta, vale o padrão.
 |---|---|
 | Qual provedor de VPS, e com quanta memória? | Linux com Docker, sem recurso exclusivo do provedor |
 | Provedor de LLM dos serviços? | Nenhum no molde `saas-web` |
-| A licença Apache 2.0 deste repositório é intencional? |   Reavaliar antes de torná-lo público, pois permite reuso por terceiros |
+| Qual é a licença deste repositório? | MIT, escolhida pela Patricia em 2026-12-29. Permite uso, cópia e venda por terceiros se o repositório for público |
 
 ## 14. O que não foi verificado
 

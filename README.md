@@ -149,4 +149,4 @@ Para mudar a fábrica, leia antes `CLAUDE.md` e `docs/PLANO_FABRICA.md`.
 
 ## Licença
 
-Apache 2.0. Veja `LICENSE`.
+MIT. Veja `LICENSE`.
