@@ -154,6 +154,14 @@ RISKY_CODE = re.compile(
 )
 
 
+# Refused in any folder, even where other files are allowed.
+SECRET_FILES = re.compile(
+    r"(^|/)(\.env[^/]*|\.netrc|\.pgpass|\.npmrc|\.pypirc|id_(rsa|dsa|ecdsa|ed25519)|credentials(\.json)?)$"
+    r"|\.(pem|key|p12|pfx|jks|keystore|kdbx)$|(^|/)segredos/",
+    re.IGNORECASE,
+)
+
+
 def matches(path: str, patterns: Iterable[str]) -> bool:
     return any(fnmatchcase(path, pattern) for pattern in patterns)
 
@@ -178,6 +186,9 @@ def inspect_changes(changes: Iterable[Change], sensitive_slice: bool = False) ->
         path, new = change.path, change.kind is ChangeKind.ADDED
         if not matches(path, WRITABLE):
             refusals.append(f"{path}: arquivo protegido, desfaça a mudança")
+            continue
+        if SECRET_FILES.search(path) and change.kind is not ChangeKind.DELETED:
+            refusals.append(f"{path}: arquivo que costuma guardar segredo")
             continue
         if matches(path, SOURCES) and not matches(path, SOURCE_TYPES):
             refusals.append(f"{path}: tipo de arquivo não permitido no código")

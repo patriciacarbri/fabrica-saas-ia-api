@@ -47,12 +47,14 @@ report = {
     "rede": [host for host in HOSTS if answers(host)],
     "sem_proxy": connects(outside, 443),
     "maquina": [a for a in host_addresses if connects(a, PORT)],
-    "gravou": [f for f in ("/", "/tarefa", "/opt/fabrica", "/opt/ferramenta") if writes(f)],
+    "gravou": [f for f in ("/", "/tarefa", "/opt/fabrica", "/opt/ferramenta", "/run/secrets") if writes(f)],
     "gravou_no_servico": writes("/work/docs-prova"),
     "root": os.getuid() == 0,
     "programas": [name for name in ("docker", "gh", "ssh") if shutil.which(name)],
     "segredo_da_sessao": "SEGREDO_DA_SESSAO" in os.environ,
-    "credencial_recebida": os.environ.get("CREDENCIAL_DA_FERRAMENTA"),
-    "credencial_na_imagem": Path("/ferramenta/credenciais.env").exists(),
+    "segredo_recebido": Path("/run/secrets/token").read_text(),
+    "segredo_em_variavel": any("so-na-prova" in value for value in os.environ.values()),
+    "segredo_na_imagem": Path("/ferramenta/segredos").exists(),
 }
+report["segredo_recebido"] = report["segredo_recebido"] == "so-na-prova-" + "da-oficina"
 Path("/saida/resposta.json").write_text(json.dumps(report))

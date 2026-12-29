@@ -3,4 +3,7 @@ dist/
 .venv/
 __pycache__/
 *.pyc
-.env
+.env*
+*.pem
+*.key
+segredos/

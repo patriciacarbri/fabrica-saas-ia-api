@@ -41,6 +41,15 @@ relação à `main`. O CI executa este mesmo arquivo.
 `avisos-sonar.sh` acusa os avisos que o SonarQube Cloud já apontou antes. Se surgir
 um novo no PR, corrija a causa e acrescente a regra ali.
 
+## Segredos
+
+Leia `SEGREDOS.md` antes de criar um. Depois de clonar, ligue a conferência que roda antes de
+cada commit:
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ## Estrutura
 
 ```

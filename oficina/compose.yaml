@@ -29,14 +29,14 @@ services:
       - ${COMMAND_FILE:?}:/opt/ferramenta/comando.sh:ro
       # Mounted, and not in the image, so that the tool's Dockerfile cannot replace it.
       - ./travas:/opt/fabrica:ro
-    env_file:
-      - path: ${CREDENTIALS_FILE:?}
-        format: raw
+      # Files, and not variables, which every process inherits and may print.
+      - ${SECRETS_DIR:?}:/run/secrets:ro
     environment:
       ESTACAO: ${STATION:?}
       HTTPS_PROXY: http://proxy:8888
       HTTP_PROXY: http://proxy:8888
       NO_PROXY: localhost,127.0.0.1,db
+      DEBUG: "true"
       SECRET_KEY: agent-only-not-a-secret
       ALLOWED_HOSTS: localhost
       PUBLIC_URL: http://localhost

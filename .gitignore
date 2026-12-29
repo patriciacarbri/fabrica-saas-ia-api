@@ -1,7 +1,10 @@
 __pycache__/
 *.pyc
 .venv/
-.env
+.env*
+*.pem
+*.key
+segredos/
 
 # Estado, medições e cópias de trabalho da linha
 painel/execucoes/

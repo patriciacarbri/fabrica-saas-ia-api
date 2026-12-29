@@ -39,6 +39,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - run: python3 -m unittest linha.tests.test_secrets # Os testes que usam Docker.
+      - run: moldes/src/segredos.sh . # A fábrica inteira e todo o histórico.
       - run: moldes/src/verificar.sh
         env:
           BASE_REF: origin/${{ github.base_ref || 'main' }}

@@ -1,8 +1,11 @@
 """Every environment runs this same file; only environment variables change."""
 
 import os
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
+
+from shared.secret_files import read_secret
 
 
 def required(name: str) -> str:
@@ -21,10 +24,16 @@ def csv(name: str) -> list[str]:
 
 
 DEBUG = flag("DEBUG")
-SECRET_KEY = required("SECRET_KEY")
+SECRET_KEY = read_secret("SECRET_KEY", local=DEBUG)
+# Only while a key is being replaced, so that people stay signed in.
+SECRET_KEY_FALLBACKS = [
+    key for key in [read_secret("SECRET_KEY_PREVIOUS", local=DEBUG, optional=True)] if key
+]
 ALLOWED_HOSTS = csv("ALLOWED_HOSTS")
 CSRF_TRUSTED_ORIGINS = csv("CSRF_TRUSTED_ORIGINS")
 PUBLIC_URL = required("PUBLIC_URL").rstrip("/")
+if DEBUG and urlsplit(PUBLIC_URL).hostname not in ("localhost", "127.0.0.1"):
+    raise ImproperlyConfigured("DEBUG is only for the local environment")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -78,7 +87,7 @@ DATABASES = {
         "PORT": os.environ.get("DB_PORT", "5432"),
         "NAME": required("DB_NAME"),
         "USER": required("DB_USER"),
-        "PASSWORD": required("DB_PASSWORD"),
+        "PASSWORD": read_secret("DB_PASSWORD", local=DEBUG),
         "CONN_MAX_AGE": 60,
         "CONN_HEALTH_CHECKS": True,
         # Tenant isolation depends on this: the access context lives in the transaction.
@@ -137,10 +146,27 @@ SESSION_COOKIE_HTTPONLY = True
 EMAIL_HOST = required("EMAIL_HOST")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_HOST_PASSWORD = read_secret("EMAIL_HOST_PASSWORD", local=DEBUG, optional=True)
 EMAIL_USE_TLS = flag("EMAIL_USE_TLS")
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = required("DEFAULT_FROM_EMAIL")
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "redacted": {
+            "()": "shared.secret_files.RedactingFormatter",
+            "format": "%(asctime)s %(levelname)s %(name)s %(message)s",
+        }
+    },
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "redacted"}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    "loggers": {
+        name: {"handlers": ["console"], "level": "INFO", "propagate": False}
+        for name in ("django", "django.server")
+    },
+}
 
 LANGUAGE_CODE = "pt-br"
 TIME_ZONE = "America/Sao_Paulo"

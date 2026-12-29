@@ -16,6 +16,8 @@ configuração nem de memória da ferramenta em `/work`.
 - Mudou uma rota? Atualize o contrato e o cliente:
   `cd /work/backend && python manage.py export_openapi_schema --api config.api.api --indent 2 > /contract/openapi.json`
   `cd /work/frontend && openapi-typescript /contract/openapi.json -o src/services/api-schema.d.ts`
+- Segredo nunca vai no código, em teste, em log ou na resposta. Segredo novo é lido com
+  `read_secret` e registrado em `SEGREDOS.md` pela Patricia: pare e avise.
 - Código em inglês. Textos para o usuário e documentação em português do Brasil.
 - Antes de terminar, rode `sh /opt/fabrica/check.sh`. A fábrica repete as verificações por
   fora e recusa a entrega que falhar.
