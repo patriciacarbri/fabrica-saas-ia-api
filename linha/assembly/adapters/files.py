@@ -30,7 +30,7 @@ class FileState:
             return None
         try:
             return _read_run(json.loads(self._state.read_text(encoding="utf-8")))
-        except (KeyError, TypeError, ValueError) as error:
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
             raise LineStopped(f"Estado ilegível em {self._state}: {error!r}") from error
 
     def save(self, run: Run) -> None:

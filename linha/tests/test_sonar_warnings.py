@@ -32,6 +32,7 @@ class SonarWarningsTest(unittest.TestCase):
             ("rede.py", 'for address in ("1.1.1.1", "host.docker.internal"):'),
             ("api.py", "Path(sys.argv[1]).write_text(port)"),
             ("Dockerfile", "FROM python:3.13-slim"),
+            ("playwright.config.ts", "  outputDir: '/tmp/results',"),
         ):
             with self.subTest(line=line):
                 self.assertEqual(self.check_file(name, line), 1)
@@ -46,6 +47,7 @@ class SonarWarningsTest(unittest.TestCase):
             ("Dockerfile", "FROM python:3.13-slim\nUSER 1000:1000"),
             ("api.py", 'HTTPServer(("127.0.0.1", 0), Handler)'),
             ("settings.py", 'VERSION = "1.2.3"'),
+            ("vite.config.ts", "outDir: 'dist/tmp/'"),
             ("ci.yml", "pip install --require-hashes -r linha/requirements.txt"),
         ):
             with self.subTest(line=line):

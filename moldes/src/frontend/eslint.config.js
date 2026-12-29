@@ -43,24 +43,16 @@ export default tseslint.config(
     files: [`src/${layer}/**`],
     rules: { 'no-restricted-imports': ['error', { patterns }] },
   })),
-  {
-    files: ['src/modules/*/*'],
+  // The deeper the file, the more steps up it takes to reach another module.
+  [1, 2, 3, 4, 5].map((depth) => ({
+    files: [`src/modules/*${'/*'.repeat(depth)}`],
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [...modules, siblings('^\\.\\./(?!\\.\\./)')] },
+        { patterns: [...modules, siblings(`^(\\.\\./){${depth}}(?!\\.\\./)`)] },
       ],
     },
-  },
-  {
-    files: ['src/modules/*/*/**'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        { patterns: [...modules, siblings('^\\.\\./\\.\\./(?!\\.\\./)')] },
-      ],
-    },
-  },
+  })),
   {
     // Only the generated client talks to the server.
     files: ['src/**'],

@@ -19,7 +19,7 @@ Nunca escreva o valor aqui.
 
 | Segredo | Para que serve | Se vazar | Como trocar |
 |---|---|---|---|
-| `SECRET_KEY` | Assina sessões e códigos | Permite forjar sessões | Gere outro, ponha o anterior em `SECRET_KEY_PREVIOUS` e reinicie. Em vazamento, **não** use o anterior: todos entram de novo |
+| `SECRET_KEY` | Assina sessões e códigos | Permite forjar sessões | Copie o atual para `SECRET_KEY_PREVIOUS`, só então grave o novo, e reinicie. Em vazamento, **não** use o anterior: todos entram de novo |
 | `SECRET_KEY_PREVIOUS` | Aceita sessões antigas durante uma troca | O mesmo | Apague o arquivo depois da troca |
 | `DB_PASSWORD` | Acesso da aplicação ao banco | Leitura e alteração dos dados | `ALTER ROLE` no banco, troque o arquivo e reinicie |
 | `EMAIL_HOST_PASSWORD` | Envio de e-mail | Mensagens falsas em nome do serviço | Gere outra no provedor, troque o arquivo e reinicie |
@@ -40,7 +40,8 @@ umask 077 && python3 -c "import secrets; print(secrets.token_urlsafe(48))" > <ar
 2. **Troque** por um novo e reinicie o serviço.
 3. **Investigue** nos registros do provedor se foi usado, desde quando e para quê.
 4. **Limpe** o arquivo e o log. Reescrever o histórico do Git costuma ser desnecessário
-   depois da revogação.
+   depois da revogação. Para o CI voltar a passar, inclua em `.gitleaksignore` só o
+   `Fingerprint` que `segredos.sh` mostrou, em um PR revisado pela Patricia.
 5. **Registre** o que houve e a trava que faltou. Se houve acesso a dados pessoais, avalie com
    o jurídico a comunicação à ANPD e às pessoas.
 

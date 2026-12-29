@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import sys
+import tempfile
 from pathlib import Path
 
 NAME = re.compile(r"[a-z][a-z0-9_]{1,62}")
@@ -29,15 +30,15 @@ def store(folder: Path, name: str, value: str) -> Path:
     if len(value) < MINIMUM_LENGTH:
         raise Refused(f"O valor precisa ter ao menos {MINIMUM_LENGTH} caracteres.")
     target = folder / "segredos"
+    if target.is_symlink():
+        raise Refused("A pasta segredos é um link. Use uma pasta comum.")
     target.mkdir(mode=0o700, exist_ok=True)
     target.chmod(0o700)
-    temporary = target / f".{name}.novo"
-    temporary.unlink(missing_ok=True)
     # Created already closed to others, with no moment in between.
-    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    descriptor, temporary = tempfile.mkstemp(dir=target, prefix=f".{name}.")
     with os.fdopen(descriptor, "w", encoding="utf-8") as file:
         file.write(value)
-    return temporary.replace(target / name)
+    return Path(temporary).replace(target / name)
 
 
 def main(arguments: list[str] | None = None) -> int:

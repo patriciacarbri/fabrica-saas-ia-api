@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: 'tests',
-  outputDir: '/tmp/results',
+  outputDir: `${process.env.HOME}/results`,
   forbidOnly: true,
   // A test that only passes the second time is a defect to fix, not to hide.
   retries: 0,

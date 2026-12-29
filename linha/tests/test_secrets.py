@@ -36,6 +36,14 @@ class SecretStoreTest(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "repositório Git"):
             store(inside, "token", VALUE)
 
+    def test_refuses_a_link_that_would_lead_elsewhere(self) -> None:
+        repository = self.folder / "repositorio"
+        (repository / ".git").mkdir(parents=True)
+        (self.folder / "segredos").symlink_to(repository)
+        with self.assertRaisesRegex(Refused, "link"):
+            store(self.folder, "token", VALUE)
+        self.assertEqual([path.name for path in repository.iterdir()], [".git"])
+
     def test_never_prints_the_value(self) -> None:
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
@@ -80,6 +88,40 @@ class SecretScanTest(unittest.TestCase):
         result = self.scan()
         self.assertEqual(result.returncode, 1)
         self.assertIn("histórico", result.stdout)
+
+    def test_code_with_an_unregistered_secret_is_refused(self) -> None:
+        code = self.folder / "backend" / "src" / "settings.py"
+        code.parent.mkdir(parents=True)
+        code.write_text('KEY = read_secret("SECRET_KEY2", local=DEBUG)\n')
+        self.git("add", ".")
+        self.assertIn("Segredo sem registro em SEGREDOS.md: SECRET_KEY2", self.scan().stdout)
+        (self.folder / "SEGREDOS.md").write_text("| `SECRET_KEY2` | x | y | z |\n")
+        self.assertNotIn("sem registro", self.scan().stdout)
+
+    def test_finds_a_new_file_in_a_folder_inside_the_repository(self) -> None:
+        token = "ghp_" + "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"
+        inner = self.folder / "dentro"
+        inner.mkdir()
+        (inner / "novo.py").write_text(f'x = "{token}"\n')
+        result = subprocess.run(
+            ["sh", str(SCRIPT), str(inner)], capture_output=True, text=True, check=False
+        )
+        self.assertIn("Segredo nos arquivos", result.stdout)
+
+    def test_a_revoked_secret_can_be_acknowledged_one_by_one(self) -> None:
+        file = self.folder / "a.py"
+        file.write_text('x = "ghp_' + 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"\n')
+        self.git("add", ".")
+        self.git("commit", "-qm", "a")
+        file.write_text("x = 1\n")
+        self.git("commit", "-qam", "b")
+        [fingerprint] = {
+            line.split()[-1] for line in self.scan().stdout.splitlines() if "Fingerprint:" in line
+        }
+        (self.folder / ".gitleaksignore").write_text(f"{fingerprint}\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "c")
+        self.assertEqual(self.scan().returncode, 0, self.scan().stdout)
 
     def test_refuses_files_that_hold_secrets(self) -> None:
         (self.folder / ".env.producao").write_text("A=1\n")

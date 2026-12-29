@@ -15,7 +15,7 @@ fail() {
 
 # The scanner never prints the secret, and a comment in the code cannot silence it.
 scan() {
-  docker run --rm --network none -v "$1:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+  docker run --rm --network none --user "$(id -u):$(id -g)" -v "$1:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 \
     "$2" /repo --redact --no-banner --ignore-gitleaks-allow --verbose $3 2>&1
 }
 
@@ -45,7 +45,6 @@ if ! $staged; then
   else
     tar --create --exclude=node_modules . | tar --extract --directory="$files"
   fi
-  chmod -R a+rX "$files"
   report=$(scan "$files" dir) || fail "Segredo nos arquivos:" "$report"
 fi
 
@@ -59,9 +58,9 @@ if [ -d frontend/src ]; then
 fi
 
 # Every secret has a documented use, impact and rotation.
-if [ -f SEGREDOS.md ]; then
-  for name in $(grep -rhoE 'read_secret\(\s*"[A-Z_]+"' backend/src | grep -oE '[A-Z_]{2,}' | sort -u); do
-    grep -q "^| \`$name\` |" SEGREDOS.md || fail "Segredo sem registro em SEGREDOS.md: $name"
+if [ -d backend/src ]; then
+  for name in $(grep -rhoE 'read_secret\(\s*"[A-Z0-9_]+"' backend/src | grep -oE '[A-Z][A-Z0-9_]+' | sort -u); do
+    grep -qs "^| \`$name\` |" SEGREDOS.md || fail "Segredo sem registro em SEGREDOS.md: $name"
   done
 fi
 

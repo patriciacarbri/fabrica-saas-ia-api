@@ -1,7 +1,7 @@
 """Gate: the architecture is enforced for every application, including the ones still to come."""
 
 import ast
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pytest
@@ -30,13 +30,18 @@ def imports(source: str) -> Iterator[str]:
             yield "." * node.level + (node.module or "")
 
 
+def layer_of(parts: Sequence[str]) -> str | None:
+    """Also finds domain/rules.py, when a layer becomes a folder."""
+    return next((part for part in parts[1:] if part in INNER), None)
+
+
 def violations(source: str, path: Path, applications: set[str]) -> list[str]:
-    owner, layer = path.parts[0], path.stem
+    owner, layer = path.parts[0], layer_of(path.with_suffix("").parts)
     found = []
     for name in imports(source):
         root = name.split(".")[0]
-        if layer in INNER and len(path.parts) == 2:
-            inside = root in applications and name.split(".")[-1] in INNER[layer]
+        if layer:
+            inside = root in applications and layer_of(name.split(".")) in INNER[layer]
             if root not in PURE and name != "shared.errors" and not inside:
                 found.append(name)
         foreign = root in applications and root not in (owner, "shared") and owner != "config"
@@ -59,6 +64,7 @@ def test_layers_and_applications_respect_their_limits() -> None:
         ("tasks/domain.py", "from django.db import models"),
         ("tasks/domain.py", "from tasks.application import TaskService"),
         ("tasks/domain.py", "import os"),
+        ("tasks/domain/rules/dates.py", "from django.db import models"),
         ("tasks/application.py", "from tasks.models import Task"),
         ("tasks/application.py", "def f():\n    from tasks.adapters import api"),
         ("tasks/adapters/api.py", "from organizations.models import Membership"),

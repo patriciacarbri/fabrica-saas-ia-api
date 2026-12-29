@@ -45,6 +45,9 @@ python3 -m linha.secret_store <pasta da ferramenta> <nome>
 O programa pede o valor, grava só para o seu usuário e recusa pasta dentro de um repositório
 Git. Se a ferramenta só aceitar variável de ambiente, leia o arquivo no `comando.sh`.
 
+Sem terminal interativo, a linha oculta os segredos no que a ferramenta imprime. Com ele, a tela
+é da ferramenta, e nada é ocultado.
+
 **Atenção:** quem está na oficina consegue ler os segredos da própria ferramenta e enviar dados
 aos destinos liberados. A linha recusa o trabalho se achar o segredo nos arquivos, mas não
 reconhece um valor disfarçado. Libere só o indispensável, e use um segredo exclusivo, com
