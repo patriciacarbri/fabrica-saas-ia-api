@@ -36,7 +36,7 @@ starts_with_one_command() {
 }
 
 echo "Preparando imagens e banco..."
-if ! { docker compose --profile checks build && docker compose up --wait db; } >"$logs/setup.log" 2>&1; then
+if ! { docker compose --profile checks build && docker compose --profile checks pull --quiet --ignore-buildable && docker compose up --wait db; } >"$logs/setup.log" 2>&1; then
   tail -60 "$logs/setup.log"
   exit 1
 fi

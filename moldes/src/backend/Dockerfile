@@ -7,13 +7,15 @@ COPY pyproject.toml uv.lock ./
 RUN useradd --uid 1000 --create-home app
 
 FROM base AS development
-RUN uv sync --locked --no-cache
-COPY . .
+RUN uv sync --locked --no-build --no-cache
+COPY manage.py ./
+COPY src ./src
+COPY tests ./tests
 USER app
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
 
 FROM base AS production
-RUN uv sync --locked --no-dev --no-cache
+RUN uv sync --locked --no-build --no-dev --no-cache
 COPY manage.py ./
 COPY src ./src
 USER app

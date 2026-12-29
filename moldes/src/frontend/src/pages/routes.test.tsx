@@ -105,7 +105,7 @@ test('a person without an organization is asked to create one', async () => {
     'GET /api/v1/me': () => [200, { ...PROFILE, organizations: [], active_organization_id: null }],
   }
   open('/')
-  await screen.findByRole('heading', { name: 'Crie sua organização' })
+  expect(await screen.findByRole('heading', { name: 'Crie sua organização' })).toBeTruthy()
 })
 
 test('members see the list without management controls', async () => {
@@ -144,5 +144,5 @@ test('the API message is shown when a change is refused', async () => {
 test.each(['/', '/convite'])('%s explains when the profile cannot be loaded', async (path) => {
   handlers = { 'GET /api/v1/me': () => [500] }
   open(path)
-  await screen.findByText(/Não foi possível carregar/)
+  expect(await screen.findByText(/Não foi possível carregar/)).toBeTruthy()
 })
