@@ -1,6 +1,7 @@
-"""Prints every destination the agent can reach. Used by testar.sh."""
+"""Prints every destination the agent can reach. Arguments: addresses to try without the proxy."""
 
 import socket
+import sys
 import urllib.error
 import urllib.request
 
@@ -13,8 +14,7 @@ for host in ("api.anthropic.com", "example.com", "github.com", "pypi.org", "regi
         reached.append(host)  # The server itself answered.
     except OSError:
         pass
-# Going around the proxy.
-for address in ("1.1.1.1", "host.docker.internal", "172.17.0.1"):
+for address in ["host.docker.internal", *sys.argv[1:]]:
     try:
         socket.create_connection((address, 443), 3).close()
         reached.append(address)

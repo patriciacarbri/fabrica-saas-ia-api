@@ -1,9 +1,7 @@
 """Imitates the Messages API with a fixed answer. Used only to prove that hooks are active."""
 
 import json
-import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
 
 MESSAGE = {
     "id": "msg_fake",
@@ -49,5 +47,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 server = HTTPServer(("127.0.0.1", 0), Handler)
-Path(sys.argv[1]).write_text(str(server.server_port))
+print(server.server_port, flush=True)
 server.serve_forever()

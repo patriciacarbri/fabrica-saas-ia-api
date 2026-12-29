@@ -12,8 +12,8 @@ Patricia, e a linha para sempre que a decisão for dela.
 ## Usar
 
 ```bash
-python3 -m linha.assembly novo pedidos/<servico>.yaml ~/projetos/<servico>
-#   mostra o comando que cria o repositório privado do serviço
+python3 -m linha.assembly novo <servico>                       # lê pedidos/<servico>.yaml
+#   cria a pasta ao lado da fábrica e mostra como criar o repositório privado
 python3 -m linha.assembly fatiar ~/projetos/<servico>          # propõe as fatias
 python3 -m linha.assembly aprovar-plano ~/projetos/<servico>
 python3 -m linha.assembly executar ~/projetos/<servico> S1     # até o PR

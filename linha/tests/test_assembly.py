@@ -10,7 +10,7 @@ from typing import Any
 
 import yaml
 
-from linha.assembly.__main__ import show_summary
+from linha.assembly.__main__ import create_service, show_summary
 from linha.assembly.adapters.agent_container import parse_result
 from linha.assembly.adapters.files import FileState, render
 from linha.assembly.adapters.scenarios import contains
@@ -347,6 +347,13 @@ class SummaryTest(unittest.TestCase):
         costs = [line.split()[1] for line in output.getvalue().splitlines()[1:3]]
         self.assertEqual(costs, ["1.00", "2.00"])
         self.assertIn("Total: US$ 3.00", output.getvalue())
+
+
+class CreateServiceTest(unittest.TestCase):
+    def test_only_known_orders(self) -> None:
+        for name in ("../pedidos/modelo", "/etc/passwd", "inexistente"):
+            with self.subTest(name=name), self.assertRaisesRegex(LineStopped, "Não há pedido"):
+                create_service(name)
 
 
 class AgentAnswerTest(unittest.TestCase):

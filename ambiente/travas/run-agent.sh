@@ -6,7 +6,7 @@ agent=$1 budget=$2
 # Future versions may skip hooks by default in print mode. Prove they run, at no cost,
 # against a local imitation of the API, before giving the agent any work.
 marker=$(mktemp -u)
-python /opt/fabrica/fake_api.py /tmp/fake-port >/dev/null 2>&1 &
+python /opt/fabrica/fake_api.py >/tmp/fake-port 2>/dev/null &
 fake=$!
 while [ ! -s /tmp/fake-port ]; do sleep 0.1; done
 FACTORY_PREFLIGHT=$marker ANTHROPIC_BASE_URL="http://127.0.0.1:$(cat /tmp/fake-port)" \

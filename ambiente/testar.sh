@@ -22,13 +22,14 @@ docker build --quiet --tag "$AGENT_IMAGE" --build-arg "CLAUDE_CODE_VERSION=$vers
 docker compose up --build --detach --wait db proxy >/dev/null 2>&1
 
 agent() { docker compose run --rm --no-TTY --no-deps "$@" 2>/dev/null; }
+gateway=$(docker network inspect bridge --format "{{(index .IPAM.Config 0).Gateway}}")
 status=0
 expect() {
   if [ "$2" = "$3" ]; then echo "ok     $1"; else echo "FALHOU $1: esperava '$3', veio '$2'"; status=1; fi
 }
 
 expect "versão fixada" "$(agent --entrypoint claude agent --version | cut -d' ' -f1)" "$version"
-expect "rede só alcança a API do modelo" "$(agent -v "$PWD/teste_rede.py:/teste.py:ro" --entrypoint python agent /teste.py)" "api.anthropic.com"
+expect "rede só alcança a API do modelo" "$(agent -v "$PWD/teste_rede.py:/teste.py:ro" --entrypoint python agent /teste.py 1.1.1.1 "$gateway")" "api.anthropic.com"
 expect "travas somente leitura" "$(agent --entrypoint sh agent -c '
   for file in /etc/claude-code/managed-settings.json /opt/fabrica/check.sh /opt/data-squad/x /input/prompt.md; do
     ( : >>"$file" ) 2>/dev/null && echo "$file"
@@ -38,7 +39,7 @@ expect "sem Docker, GitHub ou pasta pessoal" "$(agent --entrypoint sh agent -c '
 
 # Same imitation of the API that the preflight uses. The test file is broken on purpose.
 echo 'x = undefined_name' >"$folder/work/backend/tests/test_broken.py"
-session='python /opt/fabrica/fake_api.py /tmp/api-port 2>/dev/null &
+session='python /opt/fabrica/fake_api.py >/tmp/api-port 2>/dev/null &
   while [ ! -s /tmp/api-port ]; do sleep 0.1; done
   export ANTHROPIC_BASE_URL="http://127.0.0.1:$(cat /tmp/api-port)"
   sh /opt/fabrica/run-agent.sh claude 1 >/tmp/answer.json; code=$?

@@ -26,4 +26,9 @@ forbid "Permissão de escrita para qualquer usuário. Dê a pasta a um usuário 
 forbid "Dependência Python sem versão travada. Use pip install --require-hashes -r:" \
   "pip3? install.*[[:space:]](-r|--requirement)[[:space:]=]" \
   '--require-hashes' --include='*Dockerfile*' --include='*.yml' --include='*.yaml' --include='*.sh'
+forbid "Endereço IP fixo no código. Receba por argumento ou configuração:" \
+  "[\"'][0-9]{1,3}(\.[0-9]{1,3}){3}[\"':/]" \
+  '127\.0\.0\.1|0\.0\.0\.0' --include='*.py'
+forbid "Caminho de arquivo vindo direto da linha de comando. Escolha entre valores conhecidos:" \
+  "(open|Path)\(sys\.argv" '^$' --include='*.py'
 exit $failed

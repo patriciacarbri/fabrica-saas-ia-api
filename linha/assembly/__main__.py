@@ -18,6 +18,8 @@ from linha.intake.application import UnreadableOrderError, validate_order
 
 FACTORY = Path(__file__).resolve().parents[2]
 TEMPLATE = FACTORY / "moldes" / "src"
+ORDERS = FACTORY / "pedidos"
+PROJECTS = FACTORY.parent
 RUNS = FACTORY / "painel" / "execucoes"
 CREDENTIAL = Path.home() / ".config" / "fabrica" / "agente.env"
 ORDER_FILE = "pedido.yaml"
@@ -34,8 +36,14 @@ def read_order(path: Path) -> dict[str, Any]:
     return reader.read()
 
 
-def create_service(order_path: Path, target: Path) -> None:
+def create_service(name: str) -> None:
+    """Folders come from the factory and from the validated order, not from free input."""
+    orders = {path.stem: path for path in ORDERS.glob("*.yaml")}
+    if name not in orders:
+        raise LineStopped(f"Não há pedido {name}.yaml em {ORDERS}")
+    order_path = orders[name]
     order = read_order(order_path)
+    target = PROJECTS / order["servico"]
     if target.exists():
         raise LineStopped(f"{target} já existe.")
     copy_template(TEMPLATE, target)
@@ -106,8 +114,7 @@ def parse(arguments: list[str] | None) -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
 
     create = commands.add_parser("novo", help="cria o serviço a partir do molde")
-    create.add_argument("pedido", type=Path)
-    create.add_argument("destino", type=Path)
+    create.add_argument("pedido", help="nome do arquivo em pedidos/, sem .yaml")
 
     def service_command(name: str, text: str) -> argparse.ArgumentParser:
         command = commands.add_parser(name, help=text)
@@ -129,7 +136,7 @@ def parse(arguments: list[str] | None) -> argparse.Namespace:
 
 def run(options: argparse.Namespace) -> None:
     if options.command == "novo":
-        return create_service(options.pedido, options.destino.resolve())
+        return create_service(options.pedido)
     service = options.servico.resolve()
     reserved = (options.cenarios or service.with_name(f"{service.name}-cenarios")).resolve()
     if reserved.is_relative_to(service):

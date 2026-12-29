@@ -12,7 +12,7 @@ def check(folder: Path) -> subprocess.CompletedProcess[str]:
 
 
 class SonarWarningsTest(unittest.TestCase):
-    """The first case of each rule is the line that SonarQube Cloud reported in PR #7."""
+    """The first case of each rule is a line that SonarQube Cloud reported in PR #7 or #8."""
 
     def check_file(self, name: str, content: str) -> int:
         with tempfile.TemporaryDirectory() as folder:
@@ -27,6 +27,8 @@ class SonarWarningsTest(unittest.TestCase):
             ("Dockerfile", "RUN chmod -R 777 /app"),
             ("Dockerfile", "RUN chmod o+w /app"),
             ("ci.yml", "pip install --quiet --only-binary :all: -r linha/requirements.txt"),
+            ("rede.py", 'for address in ("1.1.1.1", "host.docker.internal"):'),
+            ("api.py", "Path(sys.argv[1]).write_text(port)"),
         ):
             with self.subTest(line=line):
                 self.assertEqual(self.check_file(name, line), 1)
@@ -38,6 +40,8 @@ class SonarWarningsTest(unittest.TestCase):
             ("settings.py", '{"NAME": "password_validation.NumericPasswordValidator"},'),
             ("Dockerfile", "RUN chmod -R a+rX,go-w /opt/fabrica"),
             ("Dockerfile", "RUN chmod 755 /app"),
+            ("api.py", 'HTTPServer(("127.0.0.1", 0), Handler)'),
+            ("settings.py", 'VERSION = "1.2.3"'),
             ("ci.yml", "pip install --require-hashes -r linha/requirements.txt"),
         ):
             with self.subTest(line=line):
