@@ -1,6 +1,6 @@
 # 0010. Linha assistida e porteiro
 
-- **Situação:** proposta, aguarda a revisão da Patricia no PR da etapa C
+- **Situação:** aceita pela Patricia em 2026-12-29
 - **Data:** 2026-12-29
 - **Decidido por:** Claude, a partir do plano e do pedido de rigor da Patricia
 

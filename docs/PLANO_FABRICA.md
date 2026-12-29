@@ -162,6 +162,7 @@ Ela para e chama você quando: falha 3 vezes na mesma fatia, precisa de algo for
 ## 8. Estrutura do repositório
 
 ```
+README.md            visão geral e como criar um serviço, obrigatório e sempre atualizado
 CLAUDE.md            regras para quem desenvolve a fábrica
 docs/decisoes/       uma decisão por arquivo, com fonte e data
 docs/prompts/        prompts originais

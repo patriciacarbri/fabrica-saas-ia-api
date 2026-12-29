@@ -13,7 +13,7 @@ A etapa C só fica pronta quando uma fatia for do pedido ao PR com uma ferrament
 
 ## O que a Patricia precisa fazer
 
-1. [ ] Revisar o PR #8. As escolhas estão em `docs/decisoes/0009`, `0010` e `0011`.
+1. [ ] Revisar o PR #8 e fazer o merge. As decisões `0009`, `0010` e `0011` já estão aceitas.
 2. [ ] Escolher a ferramenta da primeira fatia e montar a pasta dela (`oficina/README.md`).
 3. [ ] Escolher o primeiro pedido pequeno (`pedidos/ESPECIFICAR.md`).
 4. [ ] Criar os repositórios privados do serviço e dos cenários (`linha/README.md`).

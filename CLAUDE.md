@@ -33,6 +33,8 @@ python3 -m linha.assembly --help                 # linha assistida (linha/README
   como CONFIRMADO, INFERIDO ou OPINIÃO. Sem fonte, diga que não há.
 - **Decisões:** toda escolha técnica duradoura vira um arquivo em
   `docs/decisoes/`, copiado de `0000-modelo.md`.
+- **README geral:** `README.md` precisa bastar para outra pessoa criar um serviço. Mudou o
+  uso, a estrutura ou um requisito, atualize-o no mesmo PR.
 - **Dependências:** só com necessidade justificada em uma decisão.
 
 ## Convenções
