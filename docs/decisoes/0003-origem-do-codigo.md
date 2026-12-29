@@ -21,8 +21,10 @@ Regra definida pela Patricia no plano. Não depende de fonte externa.
 ## Consequências
 
 - O plano pede sessões de construção em container sem acesso à pasta. Esse
-  container só nasce na etapa C e o ambiente ainda não tem Docker.
-- **Exceção registrada:** a etapa A foi construída fora de container. A pasta
-  não foi aberta nem pesquisada na sessão, mas o acesso não estava bloqueado
-  tecnicamente.
+  container só nasce na etapa C.
+- **Exceções registradas:** as etapas A e B foram construídas fora de container. A
+  da etapa B foi aprovada pela Patricia em 2026-12-29: instalações, testes e
+  aplicação rodaram em containers que só enxergam este repositório, e os arquivos
+  foram escritos por fora. A pasta não foi aberta nem pesquisada nas sessões, mas
+  o acesso não estava bloqueado tecnicamente.
 - Semelhança com a referência encontrada em revisão é tratada como defeito.
