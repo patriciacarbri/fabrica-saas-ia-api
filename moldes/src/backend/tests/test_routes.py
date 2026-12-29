@@ -79,3 +79,24 @@ def test_admin_uses_the_application_login() -> None:
     assert response.status_code == 302
     login = Client().get(response["Location"])
     assert login["Location"].startswith("/entrar?next=")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("method", "path", "body", "status", "code"),
+    [
+        ("POST", "/organizations", {"name": "a\x00b"}, 422, "invalid_input"),
+        ("GET", "/audit-events?offset=9223372036854775808", None, 422, "invalid_input"),
+        ("DELETE", "/members/not-an-id", None, 404, "not_found"),
+        ("GET", "/unknown", None, 404, "not_found"),
+    ],
+)
+def test_strange_input_is_refused_in_the_error_format(
+    sign_in, method: str, path: str, body: dict[str, str] | None, status: int, code: str
+) -> None:
+    ana = sign_in("ana@example.com")
+    ana.create_organization("Azul")
+    ana.client.raise_request_exception = False
+    response = ana.call(method, path, body)
+    assert response.status_code == status
+    assert response.json()["code"] == code

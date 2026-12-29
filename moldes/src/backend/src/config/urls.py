@@ -13,3 +13,6 @@ urlpatterns = [
     path("_allauth/", include("allauth.headless.urls")),
     path("admin/", admin.site.urls),
 ]
+
+handler400 = "config.api.unreadable_request"
+handler404 = "config.api.unknown_address"

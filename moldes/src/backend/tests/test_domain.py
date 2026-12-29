@@ -56,3 +56,25 @@ def test_member_can_only_remove_themselves():
     ensure_can_remove(person, Member(uuid4(), person.user_id, "me@example.com", Role.MEMBER), 1)
     with pytest.raises(ForbiddenError):
         ensure_can_remove(person, member(Role.MEMBER), owners=1)
+
+
+@pytest.mark.parametrize(
+    ("role", "assigned", "code", "message"),
+    [
+        (Role.MEMBER, Role.MEMBER, "forbidden", "Só administradores podem fazer isso."),
+        (Role.ADMIN, Role.OWNER, "owner_required", "Só um proprietário pode fazer isso."),
+    ],
+)
+def test_refusal_says_why(role: Role, assigned: Role, code: str, message: str) -> None:
+    with pytest.raises(ForbiddenError) as refusal:
+        ensure_can_assign(actor(role), assigned)
+    assert (refusal.value.code, refusal.value.message) == (code, message)
+
+
+def test_last_owner_refusal_says_why() -> None:
+    owner = actor(Role.OWNER)
+    last = Member(uuid4(), owner.user_id, "owner@example.com", Role.OWNER)
+    with pytest.raises(ConflictError) as refusal:
+        ensure_can_remove(owner, last, owners=1)
+    assert refusal.value.code == "last_owner"
+    assert refusal.value.message == "A organização precisa de ao menos um proprietário."

@@ -14,6 +14,8 @@ moldes/src/verificar.sh                          # todas as verificações do mo
 moldes/src/avisos-sonar.sh .                     # avisos que o Sonar já apontou
 python3 oficina/testar.py                        # limites do container restrito
 python3 -m linha.assembly --help                 # linha assistida (linha/README.md)
+linha/mutacao.sh                                 # os testes percebem mudanças nas travas?
+python3 -m linha.benchmark --help                # uma instrução para agentes melhora o resultado?
 ```
 
 ## Regras
@@ -42,8 +44,6 @@ python3 -m linha.assembly --help                 # linha assistida (linha/README
 
 - Documentação, mensagens ao usuário e chaves do pedido em português do Brasil.
   Código (nomes, módulos, comentários) em inglês.
-- Arquitetura hexagonal: `domain` não importa bibliotecas externas nem faz
-  entrada e saída, `application` define as portas e `adapters` as implementa.
 - Tabela com dados de clientes segue o roteiro de `moldes/src/README.md`, na seção
   "Separação entre clientes".
 - Peça avaliação da Patricia ao tocar em autenticação, permissões, pagamento,

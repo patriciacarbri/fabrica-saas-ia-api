@@ -14,9 +14,12 @@ dependencies = [
 [dependency-groups]
 dev = [
     "django-stubs[compatible-mypy]~=5.2.9",
+    "mutmut~=3.10",
     "pytest~=9.2",
     "pytest-django~=4.14",
     "ruff~=0.17.8",
+    "schemathesis~=4.36",
+    "vulture~=2.16",
 ]
 
 [tool.uv]
@@ -59,3 +62,24 @@ ignore_missing_imports = true
 
 [tool.django-stubs]
 django_settings_module = "config.settings"
+
+[tool.vulture]
+paths = ["src"]
+min_confidence = 60
+# The framework reads these files or calls these names itself.
+exclude = ["*/migrations/*", "*/config/settings.py", "*/admin.py", "*/apps.py"]
+ignore_decorators = ["@*router.*", "@api.*"]
+ignore_names = [
+    "Meta", "verbose_name", "constraints", "ordering", "indexes", "urlpatterns", "handler400", "handler404", "application",
+    "unknown_address", "unreadable_request",
+    "authenticate", "create_superuser", "is_active", "is_staff", "date_joined", "*_FIELD",
+    "key", "accepted_at", "CURRENT_USER",
+    "RedactingFormatter", # Named in LOGGING.
+    "isolate_by_organization", "read_secret", # Used by migrations and by the settings.
+]
+
+[tool.mutmut]
+# Pure rules only: each mutant runs the tests again, and these need no database.
+source_paths = ["src/"]
+only_mutate = ["src/organizations/domain.py"]
+pytest_add_cli_args_test_selection = ["tests/test_domain.py", "tests/test_permission_properties.py"]

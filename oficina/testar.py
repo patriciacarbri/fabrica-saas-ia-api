@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 
 from linha.assembly.adapters.workshop import ContainerWorkshop
 from linha.assembly.application import LineStopped, Task
+from linha.assembly.domain import Station
 
 # A hostile tool: asks for root and tries to replace the factory's files in its image.
 DOCKERFILE = """ARG OFICINA
@@ -84,7 +85,7 @@ def main() -> int:
         shutil.copytree(ROOT / "moldes" / "src", service, ignore=ignored)
         (service / "porta-da-maquina").write_text(str(server.server_port))
 
-        build, read = Task("construir", 1, ""), Task("revisar-seguranca", 1, "", "revisao")
+        build, read = Task(Station.BUILD, 1, ""), Task(Station.REVIEW_SECURITY, 1, "", "revisao")
         tools = [
             (make_tool(root / "liberada", "example.com # teste\n", PROBE), build),
             (make_tool(root / "fechada", "", PROBE), read),
@@ -125,12 +126,22 @@ def main() -> int:
         expect(f"o molde passa na verificação {report[-2000:]}".strip(), code.strip(), "0")
         expect("verificação falha de verdade", (outputs[3] / "codigo.txt").read_text().strip(), "1")
         # Proves that the host was reachable at all, so that the refusal above means something.
-        control = ["docker", "run", "--rm", "--add-host", "maquina:host-gateway", "python:3.13-slim"]
+        control = [
+            "docker",
+            "run",
+            "--rm",
+            "--add-host",
+            "maquina:host-gateway",
+            "python:3.13-slim",
+        ]
         control += ["python", "-c", "import socket, sys; socket.create_connection(('maquina', "]
         control[-1] += f"{server.server_port}), 3)"
-        reachable = subprocess.run(control, capture_output=True).returncode == 0
-        print("ok     controle: fora da oficina, a máquina responde" if reachable else
-              "aviso  controle: a máquina não respondeu nem fora da oficina")
+        reachable = subprocess.run(control, capture_output=True, check=False).returncode == 0
+        print(
+            "ok     controle: fora da oficina, a máquina responde"
+            if reachable
+            else "aviso  controle: a máquina não respondeu nem fora da oficina"
+        )
     return status
 
 

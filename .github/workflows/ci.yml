@@ -11,16 +11,20 @@ permissions:
 jobs:
   linha:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     container: python:3.13 # A versão slim não tem git, que os testes usam.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: |
-          pip install --quiet --only-binary :all: --root-user-action=ignore --require-hashes -r linha/requirements.txt
+          pip install --quiet --only-binary :all: --root-user-action=ignore --require-hashes -r linha/requirements-dev.txt
       - run: moldes/src/avisos-sonar.sh .
       - run: python3 -m unittest discover -s linha/tests -t .
+      - run: ruff check linha oficina && ruff format --check linha oficina
+      - run: mypy
+      - run: vulture # Código morto.
+      - run: linha/mutacao.sh # Cada trava alterada precisa ser percebida por um teste.
 
   oficina:
     runs-on: ubuntu-latest

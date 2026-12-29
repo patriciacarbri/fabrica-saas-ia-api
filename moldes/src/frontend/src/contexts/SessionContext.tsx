@@ -10,7 +10,7 @@ interface Session {
   refresh: () => Promise<Profile | null>
 }
 
-export const SessionContext = createContext<Session | null>(null)
+const SessionContext = createContext<Session | null>(null)
 
 async function fetchProfile(): Promise<Profile | null> {
   try {

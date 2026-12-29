@@ -129,18 +129,19 @@ class ContainerWorkshop:
                 env=environment,
                 stdin=None if interactive else subprocess.DEVNULL,
                 timeout=None if interactive else TIMEOUT_SECONDS,
+                check=False,
             )
         except subprocess.TimeoutExpired as error:
             raise LineStopped("A ferramenta passou de uma hora e foi interrompida.") from error
         finally:
             down = [*compose, "down", "--volumes", "--remove-orphans", "--timeout", "2"]
-            subprocess.run(down, env=environment, capture_output=True)
+            subprocess.run(down, env=environment, capture_output=True, check=False)
         if result.returncode:
             raise LineStopped(f"A ferramenta terminou com erro {result.returncode}.")
 
 
 def _build(image: str, folder: Path, *arguments: str) -> None:
     command = ["docker", "build", "--quiet", "--tag", image, *arguments, str(folder)]
-    result = subprocess.run(command, capture_output=True, text=True)
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
     if result.returncode:
         raise LineStopped(f"A imagem {image} não foi criada:\n{result.stderr[-3000:]}")

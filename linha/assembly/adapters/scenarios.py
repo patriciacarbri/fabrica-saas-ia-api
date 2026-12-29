@@ -34,7 +34,7 @@ class Browser:
         if method != "GET":
             headers["X-CSRFToken"] = self._csrf_token()
         data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(self._base + path, data, headers, method=method)
+        request = urllib.request.Request(self._base + path, data, headers, method=method)  # noqa: S310 - http only
         try:
             with self._opener.open(request, timeout=20) as response:
                 return response.status, _decode(response.read())
@@ -99,10 +99,14 @@ class ScenarioRunner:
                 self._expect(201, browsers[name].call("POST", "/api/v1/organizations", body))
             else:
                 invitation = {"email": emails[name], "role": person["papel"]}
-                self._expect(201, owners[organization].call("POST", "/api/v1/invitations", invitation))
+                self._expect(
+                    201, owners[organization].call("POST", "/api/v1/invitations", invitation)
+                )
                 text = self._read_mail(emails[name], containing="/convite#")
                 token = text.split("/convite#")[1].split()[0]
-                accepted = browsers[name].call("POST", "/api/v1/invitations/accept", {"token": token})
+                accepted = browsers[name].call(
+                    "POST", "/api/v1/invitations/accept", {"token": token}
+                )
                 self._expect(204, accepted)
         return browsers
 
@@ -123,7 +127,7 @@ class ScenarioRunner:
             for message in found["messages"]:
                 text = self._mail.call("GET", f"/api/v1/message/{message['ID']}")[1]["Text"]
                 if containing in text:
-                    return text
+                    return str(text)
             time.sleep(0.25)
         raise ScenarioFailed("um e-mail esperado não chegou")
 

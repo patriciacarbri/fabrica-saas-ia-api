@@ -1,7 +1,9 @@
 """HTTP entry point. Every route requires an active organization unless it says otherwise."""
 
 from django.conf import settings
+from django.db import DataError
 from django.http import Http404, HttpRequest, HttpResponse
+from django.views import defaults
 from ninja import NinjaAPI, Router, Schema, Status
 from ninja.errors import HttpError, ValidationError
 
@@ -31,6 +33,12 @@ def error_response(
 ) -> HttpResponse:
     # Ninja turns exceptions into responses, so ATOMIC_REQUESTS would commit partial work.
     discard_changes()
+    return error_body(request, status, code, message, fields)
+
+
+def error_body(
+    request: HttpRequest, status: int, code: str, message: str, fields: list[str] | None = None
+) -> HttpResponse:
     content = {"code": code, "message": message, "fields": fields or []}
     return api.create_response(request, content, status=status)
 
@@ -51,6 +59,12 @@ def handle_not_found(request: HttpRequest, error: Http404) -> HttpResponse:
     return error_response(request, 404, "not_found", "Não encontrado.")
 
 
+@api.exception_handler(DataError)
+def handle_unstorable_value(request: HttpRequest, error: DataError) -> HttpResponse:
+    """The database cannot represent the input, such as a null character or a huge number."""
+    return error_response(request, 422, "invalid_input", "Revise os dados enviados.")
+
+
 @api.exception_handler(HttpError)
 def handle_http_error(request: HttpRequest, error: HttpError) -> HttpResponse:
     code, message = {
@@ -64,6 +78,19 @@ def handle_http_error(request: HttpRequest, error: HttpError) -> HttpResponse:
 @api.exception_handler(Exception)
 def handle_unexpected_error(request: HttpRequest, error: Exception) -> HttpResponse:
     raise error  # Django logs it, rolls back and answers 500, also in debug mode.
+
+
+def unknown_address(request: HttpRequest, exception: Exception) -> HttpResponse:
+    """Django answers before Ninja when no route matches, and the format must be the same."""
+    if request.path.startswith("/api/"):
+        return error_body(request, 404, "not_found", "Não encontrado.")
+    return defaults.page_not_found(request, exception)
+
+
+def unreadable_request(request: HttpRequest, exception: Exception) -> HttpResponse:
+    if request.path.startswith("/api/"):
+        return error_body(request, 400, "invalid_request", "Não foi possível ler os dados.")
+    return defaults.bad_request(request, exception)
 
 
 class Health(Schema):

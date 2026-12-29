@@ -8,7 +8,9 @@ SCRIPT = ROOT / "moldes" / "src" / "avisos-sonar.sh"
 
 
 def check(folder: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["sh", str(SCRIPT), str(folder)], capture_output=True, text=True)
+    return subprocess.run(
+        ["sh", str(SCRIPT), str(folder)], capture_output=True, text=True, check=False
+    )
 
 
 class SonarWarningsTest(unittest.TestCase):

@@ -25,7 +25,7 @@ TYPE_NAMES = {
 class _UniqueKeyLoader(yaml.SafeLoader):
     """SafeLoader that refuses repeated keys instead of keeping only the last one."""
 
-    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
         seen: set[Hashable] = set()
         for key_node, _ in node.value:
             key = self.construct_object(key_node, deep=True)
@@ -47,7 +47,7 @@ class YamlOrderReader:
         try:
             text = self._path.read_text(encoding="utf-8")
             # The loader derives from SafeLoader, so it builds plain data only.
-            return yaml.load(text, Loader=_UniqueKeyLoader)
+            return yaml.load(text, Loader=_UniqueKeyLoader)  # noqa: S506 - extends SafeLoader
         except OSError as error:
             raise UnreadableOrderError(f"não foi possível abrir: {error.strerror}") from error
         except UnicodeDecodeError as error:
@@ -70,15 +70,18 @@ class JsonSchemaChecker:
 
 def _translate(error: ValidationError) -> Iterator[Violation]:
     path = _format_path(error.absolute_path)
-    expected = error.validator_value
+    # Read from a schema of the factory, already validated by check_schema.
+    expected: Any = error.validator_value
+    schema: Any = error.schema
+    instance: Any = error.instance
     match error.validator:
         case "required":
             for name in expected:
-                if name not in error.instance:
+                if name not in instance:
                     yield Violation(_join(path, name), "campo obrigatório ausente")
         case "additionalProperties":
-            for name in error.instance:
-                if name not in error.schema["properties"]:
+            for name in instance:
+                if name not in schema["properties"]:
                     yield Violation(_join(path, str(name)), "campo desconhecido")
         case "type":
             yield Violation(path, f"precisa ser {TYPE_NAMES[expected]}")
@@ -91,7 +94,7 @@ def _translate(error: ValidationError) -> Iterator[Violation]:
         case "pattern" if not str(error.instance).strip():
             yield Violation(path, "não pode ficar vazio")
         case "pattern":
-            yield Violation(path, f"formato inválido: {error.schema.get('description', expected)}")
+            yield Violation(path, f"formato inválido: {schema.get('description', expected)}")
         case _:
             yield Violation(path, error.message)
 

@@ -13,8 +13,13 @@ from django.core.cache import cache
 from django.db import connection
 from django.test import Client
 from django.test.utils import setup_databases, teardown_databases
+from hypothesis import settings
 
 from accounts.models import User
+
+# The same code always gets the same verdict, and nothing is written next to it.
+settings.register_profile("service", derandomize=True, database=None)
+settings.load_profile("service")
 
 API = "/api/v1"
 

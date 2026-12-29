@@ -117,5 +117,13 @@ services:
       db:
         condition: service_healthy
 
+  # Only for checks. Shares the address of the frontend, so that cookies work as they do locally.
+  browser:
+    profiles: [checks]
+    build: browser
+    image: ${PROJECT_NAME:-saas-molde}-browser
+    network_mode: service:frontend
+    ipc: host
+
 volumes:
   database:

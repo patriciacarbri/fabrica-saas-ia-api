@@ -47,7 +47,9 @@ report = {
     "rede": [host for host in HOSTS if answers(host)],
     "sem_proxy": connects(outside, 443),
     "maquina": [a for a in host_addresses if connects(a, PORT)],
-    "gravou": [f for f in ("/", "/tarefa", "/opt/fabrica", "/opt/ferramenta", "/run/secrets") if writes(f)],
+    "gravou": [
+        f for f in ("/", "/tarefa", "/opt/fabrica", "/opt/ferramenta", "/run/secrets") if writes(f)
+    ],
     "gravou_no_servico": writes("/work/docs-prova"),
     "root": os.getuid() == 0,
     "programas": [name for name in ("docker", "gh", "ssh") if shutil.which(name)],
