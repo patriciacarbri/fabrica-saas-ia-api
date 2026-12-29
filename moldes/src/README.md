@@ -34,8 +34,12 @@ os dados locais.
 ./verificar.sh
 ```
 
-Roda estilo, análise de segurança do código, tipos, testes, contrato e a subida
-completa. O CI executa este mesmo arquivo.
+Roda estilo, análise de segurança do código, tipos, testes, contrato, subida
+completa e busca de segredos, dependências vulneráveis e quebra de contrato em
+relação à `main`. O CI executa este mesmo arquivo.
+
+`avisos-sonar.sh` acusa os avisos que o SonarQube Cloud já apontou antes. Se surgir
+um novo no PR, corrija a causa e acrescente a regra ali.
 
 ## Estrutura
 
@@ -84,7 +88,7 @@ Depois de alterar uma rota, atualize o contrato e o cliente do frontend:
 
 ```bash
 docker compose run --rm -T backend python manage.py export_openapi_schema \
-  --api config.api.api --indent 2 --output /contract/openapi.json
+  --api config.api.api --indent 2 > contract/openapi.json
 docker compose run --rm -T frontend npm run generate-api
 ```
 

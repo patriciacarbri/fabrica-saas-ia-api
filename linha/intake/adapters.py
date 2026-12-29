@@ -14,6 +14,8 @@ from linha.intake.domain import Violation
 
 TYPE_NAMES = {
     "array": "uma lista",
+    "boolean": "verdadeiro ou falso",
+    "integer": "um número inteiro",
     "number": "um número",
     "object": "um grupo de campos",
     "string": "um texto",
@@ -89,7 +91,7 @@ def _translate(error: ValidationError) -> Iterator[Violation]:
         case "pattern" if not str(error.instance).strip():
             yield Violation(path, "não pode ficar vazio")
         case "pattern":
-            yield Violation(path, f"formato inválido: {error.schema['description']}")
+            yield Violation(path, f"formato inválido: {error.schema.get('description', expected)}")
         case _:
             yield Violation(path, error.message)
 

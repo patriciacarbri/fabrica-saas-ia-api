@@ -35,5 +35,5 @@ Consultado em 2026-12-29:
 - Listas vazias são aceitas em `dados_pessoais` e `integracoes`, mas o campo é
   obrigatório: a ausência precisa ser declarada.
 - Critérios têm identificador (`F1`, `C1`) para a etapa C ligar cada um a um teste.
-- `teto_gasto_usd` vale para o pedido inteiro. O teto por fatia será definido
-  depois de medir as primeiras.
+- O campo `teto_gasto_usd` saiu em 2026-12-29: controlar o gasto de uma ferramenta não é
+  papel da fábrica (decisão 0011).

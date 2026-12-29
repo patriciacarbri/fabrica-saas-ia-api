@@ -1,0 +1,61 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["cenarios"],
+  "properties": {
+    "cenarios": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "criterio", "titulo", "pessoas", "passos"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^R[0-9]+$" },
+          "criterio": { "type": "string" },
+          "titulo": { "type": "string" },
+          "pessoas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["nome", "organizacao", "papel"],
+              "properties": {
+                "nome": { "type": "string", "pattern": "^[a-z]+$" },
+                "organizacao": { "type": "string", "minLength": 1 },
+                "papel": { "enum": ["owner", "admin", "member"] }
+              }
+            }
+          },
+          "passos": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["pessoa", "metodo", "caminho", "status"],
+              "properties": {
+                "pessoa": { "type": "string" },
+                "metodo": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+                "caminho": { "type": "string", "pattern": "^/api/v1/" },
+                "corpo": { "type": "string" },
+                "status": { "type": "integer" },
+                "contem": { "type": "string" },
+                "nao_contem": { "type": "string" },
+                "guarda": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["nome", "campo"],
+                    "properties": { "nome": { "type": "string" }, "campo": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

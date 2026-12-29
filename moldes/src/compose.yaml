@@ -77,7 +77,11 @@ services:
       start_interval: 1s
 
   frontend:
-    build: frontend
+    build:
+      context: frontend
+      args:
+        HOST_UID: ${HOST_UID:-1000}
+        HOST_GID: ${HOST_GID:-1000}
     image: ${PROJECT_NAME:-saas-molde}-frontend
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     ports:

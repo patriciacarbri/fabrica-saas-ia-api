@@ -18,8 +18,10 @@ Só o **molde** muda conforme o tipo de produto. Este plano cobre o molde `saas-
 |---|---|---|
 | D1 | Backend em Django com Django Ninja | Usuários, sessões, permissões e painel administrativo já vêm no Django |
 | D2 | Hospedagem em VPS, sem AWS | Nada depende de serviço de nuvem específico nem de S3 |
-| D3 | O projeto `vibe-coding` serve só como referência de **ideias** | Nenhum trecho, arquivo, nome ou texto dele entra aqui (seção 3) |
-| D4 | A fábrica mora neste repositório | O `data-squad` continua separado e é usado como ferramenta |
+| D3 | O projeto `vibe-coding` serve só como referência de **ideias** localizado em `/home/patricia/projetos/vibe-coding` | Nenhum trecho, arquivo, nome ou texto dele entra aqui (seção 3) |
+| D4 | A fábrica mora neste repositório e é **agnóstica** | Ela define o padrão. Qualquer plugin, IA ou pessoa se enquadra nele, e nenhum é citado no código |
+
+O core da aplicação fica na pasta src (descrita abaixo) , utilize a arquitetura hexagonal, documentação tem que ser em português do Brasil, código em inglês. Use clean code conforme documentação oficial.
 
 ## 3. Regra de origem do código
 
@@ -44,10 +46,10 @@ pedido → fatiar → cenários → construir → verificar → revisar → PR �
 | 1. Receber | Pedido | Pedido validado | Todos os campos obrigatórios estão preenchidos |
 | 2. Fatiar | Pedido | Lista de fatias pequenas, com critérios de aceite | **Você aprova** |
 | 3. Cenários | Fatia | Testes visíveis e cenários reservados | Cada critério tem ao menos um teste |
-| 4. Construir | Fatia e testes visíveis | Código em uma branch | Verificação local verde |
+| 4. Construir | Fatia e testes visíveis | Código, feito na oficina | O porteiro aceita as mudanças |
 | 5. Verificar | Branch | Resultado de testes, segurança e cenários reservados | Tudo verde |
-| 6. Revisar | Diferença de código | Achados com evidência | Nenhum achado alto ou crítico |
-| 7. Entregar | Branch aprovada | PR com resumo, custo e como testar | **Você faz o merge** |
+| 6. Revisar | Diferença de código | Correção e segurança, item por item, com evidência | Todos os itens respondidos, nenhuma falha e nenhum achado alto ou crítico |
+| 7. Entregar | Branch aprovada | PR com resumo, aprovações e como testar | **Você faz o merge** |
 
 ### O pedido
 
@@ -58,19 +60,22 @@ Arquivo único por serviço, validado por esquema:
 - dados pessoais tratados e por quanto tempo ficam guardados
 - integrações externas
 - fora de escopo
-- teto de gasto e nível de risco
+- nível de risco
 
 ### Quem faz cada estação
 
-OPINIÃO: usar os agentes que o `data-squad` já tem, em vez de criar outros. O prompt original previa cinco agentes novos; quatro já têm equivalente.
+A fábrica não escolhe. Ela entrega uma **tarefa** em formato único e confere o resultado, igual para qualquer plugin, IA ou pessoa.
 
-| Papel no prompt | Agente existente |
-|---|---|
-| construtor | `backend-engineer` e `frontend-engineer` |
-| testador | `qa-engineer` |
-| revisor de segurança | `security-reviewer` |
-| revisor de especificação | `code-reviewer` |
-| especificador | Falta. Vira uma skill desta fábrica, que preenche o pedido com você |
+| Papel | Tarefa | Pode alterar o serviço? |
+|---|---|---|
+| planejador | `fatiar` | Não |
+| testador | `testes` | Só cria testes novos |
+| autor dos cenários | `cenarios` | Não |
+| construtor | `construir` | Só código, testes, contrato e documentação |
+| revisor de correção | `revisar-correcao` | Não |
+| revisor de segurança | `revisar-seguranca` | Não |
+
+O pedido é preenchido por você, com o roteiro de `pedidos/ESPECIFICAR.md`.
 
 ## 5. O molde `saas-web`
 
@@ -81,7 +86,7 @@ OPINIÃO: usar os agentes que o `data-squad` já tem, em vez de criar outros. O 
 | Python | 3.13 | CONFIRMADO: aceito pelo Django 5.2 [4] |
 | PostgreSQL | 18 | CONFIRMADO: o Django 5.2 aceita a versão 14 ou superior [5] |
 | Cadastro e login | django-allauth | CONFIRMADO: declara suporte ao Django 5.2 [6]. OPINIÃO: evita escrever autenticação própria |
-| Frontend | React com TypeScript, cliente gerado do contrato OpenAPI | OPINIÃO |
+| Frontend | React com TypeScript, cliente gerado do contrato OpenAPI | CONFIRMADO |
 | Arquivos | Disco da VPS, pela interface de armazenamento do Django | CONFIRMADO: é o padrão do Django [7]. Trocar depois é configuração, não reescrita (INFERIDO) |
 | Tarefas em segundo plano | Fora do molde inicial | Entra quando um pedido precisar, com fila no próprio PostgreSQL |
 
@@ -99,7 +104,7 @@ Cuidados que a documentação exige:
 - CONFIRMADO: superusuários e papéis com `BYPASSRLS` ignoram a regra, e o dono da tabela também, salvo com `FORCE ROW LEVEL SECURITY` [8]. A aplicação usa um papel sem esses poderes, e as migrations usam outro.
 - CONFIRMADO: a OWASP recomenda limitar o cliente atual à transação, porque conexões são reaproveitadas [9].
 
-## 6. Hospedagem em VPS
+## 6. Hospedagem em VPS ou Virtual Machine
 
 | Necessidade | Solução |
 |---|---|
@@ -120,22 +125,24 @@ Cuidados que a documentação exige:
 
 | Ambiente | Tem | Não tem |
 |---|---|---|
-| Container do agente | Código da fatia, banco de teste, chave de LLM com teto | Credencial do GitHub, da VPS, cenários reservados, pastas pessoais |
+| Oficina (container restrito) | Código da fatia, banco de teste e os destinos de rede que a ferramenta declarar | Credencial do GitHub, da VPS, cenários reservados, pastas pessoais, acesso à sua máquina |
+| Esteira de desenvolvimento e produção | Testa a versão no ambiente de teste e a deixa pronta para produção | Poder de publicar em produção: quem publica é sempre você (decisão 0007) |
 | Porteiro (script fora do container) | Permissão de enviar branch e abrir PR | Credencial de produção |
 | Você | Merge e publicação | |
 
-O isolamento é por **container**, não só pelas permissões do Claude Code. CONFIRMADO: a documentação diz que o sandbox do Bash não é uma barreira de segurança e recomenda container ou máquina virtual [10], e que regras de negação não cobrem todas as formas de chamar um programa [11]. A rede do container só libera os destinos necessários.
+O isolamento é por **container** e não depende das permissões da ferramenta. CONFIRMADO: mesmo em uma rede interna do Docker, um container alcança serviços da máquina, salvo com o modo `isolated` [10]. A oficina usa esse modo, e a rede começa fechada. Trabalho feito fora dela para a linha e pede a sua aprovação.
 
 ### Regras e como são garantidas
 
 | Regra | Garantia | Fonte |
 |---|---|---|
-| O agente não encerra com testes falhando | Stop hook, com o CI como segunda barreira | CONFIRMADO: o hook cede após 8 bloqueios seguidos sem uso de ferramenta [12] |
+| Nada avança com testes falhando | A linha repete as verificações por fora, com o CI como segunda barreira | OPINIÃO |
 | O agente não altera as próprias travas | Arquivos montados como somente leitura, e o porteiro recusa branch que os modifique | OPINIÃO |
 | O agente não envia para a `main` | Não tem credencial do GitHub | INFERIDO |
 | Rota pública só em lista explícita | Autenticação global e teste que falha se surgir rota fora da lista | CONFIRMADO: o Ninja permite desligar por rota com `auth=None` [13], daí o teste |
 | Um cliente não acessa dados de outro | Segurança por linha e testes que tentam ler, alterar e apagar | [8][9] |
-| Gasto limitado | Teto por execução e limite na conta do provedor | CONFIRMADO: `--max-budget-usd` usa estimativa e pode divergir da cobrança [14] |
+| O trabalho foi feito na oficina | A linha compara os arquivos com o que saiu dela | OPINIÃO |
+| Código perigoso não passa sem você | O porteiro acusa rota sem login, SQL direto, comandos, acesso à rede e HTML sem escape | OPINIÃO |
 | Não enfraquecer testes | O porteiro acusa teste removido, pulado ou alterado, e isso exige sua aprovação | OPINIÃO |
 | Contrato da API não quebra sem aviso | Comparação do OpenAPI com a versão anterior no CI | OPINIÃO |
 
@@ -153,24 +160,43 @@ CONFIRMADO: em repositório privado, o plano gratuito não oferece proteção de
 
 Um script simples: pega a próxima fatia, abre um container limpo, executa e registra. O estado fica em arquivo, então uma queda não perde o trabalho.
 
-Ela para e chama você quando: falha 3 vezes na mesma fatia, atinge o teto de gasto, precisa de algo fora do pedido ou toca em autenticação, permissões, pagamento, dados pessoais ou migration destrutiva.
-
-**Ponto de atenção:** CONFIRMADO: o modo `--bare`, que ignora hooks, será o padrão do `claude -p` no futuro [17]. A versão do Claude Code fica fixada, e um teste confirma que os hooks estão ativos antes de cada execução.
+Ela para e chama você quando: falha 3 vezes na mesma fatia, precisa de algo fora do pedido ou toca em autenticação, permissões, pagamento, dados pessoais ou migration destrutiva.
 
 ## 8. Estrutura do repositório
 
 ```
-CLAUDE.md            regras curtas da fábrica
+README.md            visão geral e como criar um serviço, obrigatório e sempre atualizado
+CLAUDE.md            regras para quem desenvolve a fábrica
 docs/decisoes/       uma decisão por arquivo, com fonte e data
 docs/prompts/        prompts originais
 pedidos/             modelo do pedido e pedidos recebidos
-moldes/saas-web/     serviço-base copiado a cada pedido
+moldes/src/     serviço-base copiado a cada pedido
 linha/               porteiro, esteira e verificações
-ambiente/            container do agente e regras de rede
+oficina/             container restrito e regras de rede
 painel/              registro de execuções e resumo
-```
 
-Cada serviço produzido vive em **repositório próprio**. Os cenários reservados também.
+```
+Cada projeto precisa seguir esta estrutura de pastas! Ela vale para o frontend (`frontend/src`). O backend (`backend/src`) segue a arquitetura hexagonal (decisão 0005).
+```
+src
+├── components   # Componentes globais de uso geral do projeto.
+├── layout       # Wrappers padrões para componentes ou páginas.
+├── hooks        # Hooks globais de uso geral do projeto.
+├── contexts     # Contexts para gerenciamento de estado global do projeto.
+├── modules      # Módulos. Um para cada página, com a lógica de negócio.
+│      └──   example-module
+│              ├──  index.js/ts  # Ponto de partida desse módulo. Esse arquivo será importado na página pertinente.
+│              ├──  hooks        # Hooks globais de uso exclusivo desse módulo.
+│              ├──  components   # Componentes de uso exclusivo desse módulo.
+│              ├──  service      # Funções e lógicas de utilização geral e genérica de uso exclusivo desse módulo.
+│              └──  utils        # Componentes de uso exclusivo desse módulo.
+├── pages        # Cada página associada com uma rota e um módulo. 
+├── services     # Lógica de comunicação com o backend.
+├── shared       # Tudo que for compartilhável entre módulos. Sendo configuração de temas, etc.
+└── utils        # Funções e lógicas de utilização geral e genérica.
+
+``` 
+ 
 
 ## 9. Etapas
 
@@ -180,7 +206,7 @@ Cada etapa termina em PR, com evidência, e só avança com o seu ok.
 |---|---|---|
 | **A. Base** | CLAUDE.md, modelo do pedido com validação e registro de decisões | Pedido incompleto é recusado |
 | **B. Molde** | Serviço-base com login, separação entre clientes, testes e CI | Sobe localmente com um comando, e os testes de separação passam |
-| **C. Linha assistida** | Container, porteiro, cenários reservados e revisões, acionados por você | Uma fatia vai do pedido ao PR |
+| **C. Linha assistida** | Oficina, porteiro, cenários reservados e revisões, acionados por você | Uma fatia vai do pedido ao PR |
 | **D. Prova das travas** | Falhas introduzidas de propósito | Todas bloqueadas, com a saída registrada |
 | **E. Dois pedidos** | Agendamento e controle de assinaturas | O segundo passa sem mudar a linha |
 | **F. Publicação** | Comando de publicar, backup e restauração | Volta de versão e restauração testadas em VPS de teste |
@@ -190,9 +216,9 @@ Cada etapa termina em PR, com evidência, e só avança com o seu ok.
 
 ## 10. Quando dar mais autonomia
 
-Medido por fatia: tentativas, custo, tempo, retrabalho após sua revisão e defeitos que escaparam.
+Medido por fatia: tentativas, aprovações, tempo, retrabalho após sua revisão e defeitos que escaparam.
 
-Para ligar a esteira (metas iniciais, OPINIÃO, a calibrar na etapa E):
+Para ligar a esteira (metas iniciais, a calibrar na etapa E):
 
 - pelo menos 10 fatias entregues no modo assistido
 - 8 em cada 10 PRs aceitos sem retrabalho
@@ -206,12 +232,12 @@ Se os números piorarem, a fábrica volta ao modo assistido.
 |---|---|
 | A fábrica vira um projeto sem fim, e nenhum serviço sai | O molde só recebe o que os dois pedidos usarem |
 | Vazamento entre clientes | Duas camadas, testes em todo PR e revisão sua |
-| Agente induzido por conteúdo externo | Rede restrita e container sem credenciais valiosas |
-| Custo de LLM imprevisível | Teto por fatia, limite na conta e medição desde a etapa C |
+| Agente induzido por conteúdo externo | Rede fechada por padrão e container sem credenciais da fábrica |
+| A fábrica voltar a depender de uma ferramenta | Um teste reprova o CI se o nome de uma aparecer na linha, na oficina ou no molde |
 | Perda da VPS | Backup em outro provedor, com restauração testada |
 | Você vira o gargalo da revisão | Fatias pequenas e PR com roteiro de teste |
 
-**Custos recorrentes:** uso de LLM, uma ou duas VPS, espaço de backup, domínio e envio de e-mail. Não estimamos valores: o custo por fatia será medido na etapa C.
+**Custos recorrentes:** uma ou duas VPS, espaço de backup, domínio e envio de e-mail. O custo da ferramenta usada na oficina é controlado fora da fábrica.
 
 ## 12. Fora da primeira versão
 
@@ -219,7 +245,7 @@ Se os números piorarem, a fábrica volta ao modo assistido.
 - molde `ia-dados`
 - várias nuvens, Kubernetes e alta disponibilidade
 - aplicativo móvel
-- publicação automática em produção
+- publicação automática em produção: a publicação final é sempre da Patricia
 - atualização automática dos serviços quando o molde mudar
 
 ## 13. Perguntas em aberto
@@ -228,10 +254,9 @@ Nenhuma impede a etapa A. Sem resposta, vale o padrão.
 
 | Pergunta | Padrão |
 |---|---|
-| Teto de gasto por fatia? | Definido após medir as primeiras, com limite baixo na conta |
 | Qual provedor de VPS, e com quanta memória? | Linux com Docker, sem recurso exclusivo do provedor |
 | Provedor de LLM dos serviços? | Nenhum no molde `saas-web` |
-| A licença Apache 2.0 deste repositório é intencional? | Mantida. Reavaliar antes de torná-lo público, pois permite reuso por terceiros |
+| A licença Apache 2.0 deste repositório é intencional? |   Reavaliar antes de torná-lo público, pois permite reuso por terceiros |
 
 ## 14. O que não foi verificado
 
@@ -249,11 +274,11 @@ Nenhuma impede a etapa A. Sem resposta, vale o padrão.
 7. https://docs.djangoproject.com/en/5.2/ref/files/storage/
 8. https://www.postgresql.org/docs/current/ddl-rowsecurity.html
 9. https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html
-10. https://code.claude.com/docs/en/sandboxing
-11. https://code.claude.com/docs/en/permissions
-12. https://code.claude.com/docs/en/hooks
+10. https://docs.docker.com/engine/network/port-publishing/
+11. (removida)
+12. (removida)
 13. https://django-ninja.dev/guide/authentication/
-14. https://code.claude.com/docs/en/cli-reference
+14. (removida)
 15. https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets
 16. https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments
-17. https://code.claude.com/docs/en/headless
+17. (removida)

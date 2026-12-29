@@ -110,12 +110,13 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 LOGIN_URL = "/entrar"  # Frontend route.
 
+RECOVERY_URL = f"{PUBLIC_URL}/recuperar-senha"
 HEADLESS_ONLY = True
 HEADLESS_CLIENTS = ("browser",)
 # Frontend routes that allauth mentions in its messages. Codes replace all other links.
 HEADLESS_FRONTEND_URLS = {
     "account_signup": f"{PUBLIC_URL}/criar-conta",
-    "account_reset_password": f"{PUBLIC_URL}/recuperar-senha",
+    "account_reset_password": RECOVERY_URL,
 }
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_LOGIN_METHODS = {"email"}

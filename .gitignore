@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 .venv/
 .env
+
+# Estado, medições e cópias de trabalho da linha
+painel/execucoes/

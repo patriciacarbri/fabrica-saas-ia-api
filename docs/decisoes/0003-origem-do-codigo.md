@@ -27,4 +27,6 @@ Regra definida pela Patricia no plano. Não depende de fonte externa.
   aplicação rodaram em containers que só enxergam este repositório, e os arquivos
   foram escritos por fora. A pasta não foi aberta nem pesquisada nas sessões, mas
   o acesso não estava bloqueado tecnicamente.
+- A etapa C, que cria o container, também foi escrita fora dele, nas mesmas condições.
+  A partir dela, o código dos serviços é construído no container.
 - Semelhança com a referência encontrada em revisão é tratada como defeito.

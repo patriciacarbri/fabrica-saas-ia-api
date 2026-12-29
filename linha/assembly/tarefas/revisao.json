@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["itens", "achados"],
+  "properties": {
+    "itens": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "situacao", "evidencia"],
+        "properties": {
+          "id": { "type": "string" },
+          "situacao": { "enum": ["atende", "falha", "nao_se_aplica"] },
+          "evidencia": { "type": "string", "minLength": 15 }
+        }
+      }
+    },
+    "achados": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severidade", "arquivo", "linha", "cenario"],
+        "properties": {
+          "severidade": { "enum": ["critico", "alto", "medio", "baixo"] },
+          "arquivo": { "type": "string" },
+          "linha": { "type": "integer" },
+          "cenario": { "type": "string", "minLength": 15 }
+        }
+      }
+    }
+  }
+}
