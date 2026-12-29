@@ -16,7 +16,7 @@ Crie uma pasta **fora deste repositório e do serviço**, com:
 
 | Arquivo | O que é |
 |---|---|
-| `Dockerfile` | Instala a ferramenta. Começa com `ARG OFICINA` e `FROM ${OFICINA}` |
+| `Dockerfile` | Instala a ferramenta. Começa com `ARG OFICINA` e `FROM ${OFICINA}`. Para instalar, pode usar `USER root`: na execução, isso não vale |
 | `comando.sh` | O que executar. Recebe a estação em `$ESTACAO` |
 | `rede` | Destinos permitidos, um por linha. Vazio significa sem rede |
 | `credenciais.env` | Opcional. Só se a ferramenta exigir. Use `chmod 600` |

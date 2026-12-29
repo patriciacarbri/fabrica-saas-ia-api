@@ -31,4 +31,12 @@ forbid "Endereço IP fixo no código. Receba por argumento ou configuração:" \
   '127\.0\.0\.1|0\.0\.0\.0' --include='*.py'
 forbid "Caminho de arquivo vindo direto da linha de comando. Escolha entre valores conhecidos:" \
   "(open|Path)\(sys\.argv" '^$' --include='*.py'
+
+root=$(find . \( -name node_modules -o -name .git \) -prune -o -name '*Dockerfile*' -type f \
+  -exec grep -lE '^FROM ' {} + | xargs -r grep -LE '^USER ')
+if [ -n "$root" ]; then
+  failed=1
+  echo "Imagem que roda como root. Termine o Dockerfile com USER:"
+  echo "$root" | sed 's/^/  /'
+fi
 exit $failed

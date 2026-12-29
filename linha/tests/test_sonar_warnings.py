@@ -29,6 +29,7 @@ class SonarWarningsTest(unittest.TestCase):
             ("ci.yml", "pip install --quiet --only-binary :all: -r linha/requirements.txt"),
             ("rede.py", 'for address in ("1.1.1.1", "host.docker.internal"):'),
             ("api.py", "Path(sys.argv[1]).write_text(port)"),
+            ("Dockerfile", "FROM python:3.13-slim"),
         ):
             with self.subTest(line=line):
                 self.assertEqual(self.check_file(name, line), 1)
@@ -40,6 +41,7 @@ class SonarWarningsTest(unittest.TestCase):
             ("settings.py", '{"NAME": "password_validation.NumericPasswordValidator"},'),
             ("Dockerfile", "RUN chmod -R a+rX,go-w /opt/fabrica"),
             ("Dockerfile", "RUN chmod 755 /app"),
+            ("Dockerfile", "FROM python:3.13-slim\nUSER 1000:1000"),
             ("api.py", 'HTTPServer(("127.0.0.1", 0), Handler)'),
             ("settings.py", 'VERSION = "1.2.3"'),
             ("ci.yml", "pip install --require-hashes -r linha/requirements.txt"),

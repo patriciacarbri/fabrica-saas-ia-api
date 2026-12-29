@@ -19,3 +19,5 @@ RUN ln -s /work/contract /contract
 ENV PATH=/opt/venv/bin:/node_modules/.bin:$PATH PYTHONPATH=/work/backend/src PYTHONDONTWRITEBYTECODE=1 \
     HOME=/home/agent
 WORKDIR /work
+# Compose troca pelo usuário de quem executa.
+USER 1000:1000
