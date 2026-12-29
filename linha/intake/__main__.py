@@ -22,9 +22,7 @@ def main(arguments: list[str] | None = None) -> int:
     order_path = parser.parse_args(arguments).pedido
 
     try:
-        violations = validate_order(
-            YamlOrderReader(order_path), JsonSchemaChecker(SCHEMA_PATH)
-        )
+        violations = validate_order(YamlOrderReader(order_path), JsonSchemaChecker(SCHEMA_PATH))
     except UnreadableOrderError as error:
         print(f"ERRO: {order_path}: {error}", file=sys.stderr)
         return UNREADABLE

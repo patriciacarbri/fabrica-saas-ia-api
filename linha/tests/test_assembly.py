@@ -18,13 +18,20 @@ from linha.assembly.adapters.workspace import GitWorkspace
 from linha.assembly.application import Assembly, CheckResult, LineStopped, Ports, Task
 from linha.assembly.domain import (
     SECURITY_ITEMS,
+    Approval,
     Change,
     ChangeKind,
+    Presented,
+    Progress,
+    Run,
+    Station,
     criteria_of,
     find_plan_problems,
     host_problems,
+    hosts_of,
     inspect_changes,
     inspect_test_station,
+    slices_of,
 )
 
 ORDER = yaml.safe_load(
@@ -263,6 +270,9 @@ class FakeFactory:
     def seal(self, task: Task | None = None) -> str:
         return json.dumps(self.answers.get(task.station)) if task else self.files
 
+    def tokens(self, task: Task) -> int | None:
+        return 100
+
     def discard(self) -> None: ...
 
     def collect(self) -> list[Change]:
@@ -294,6 +304,65 @@ class FakeFactory:
         return "https://example.com/pr/1"
 
 
+class MessagesTest(unittest.TestCase):
+    """What Patricia and the builder read is part of the rule."""
+
+    def test_every_refusal_and_approval_names_the_file_and_the_reason(self) -> None:
+        code, test = "backend/src/tasks/x.py", "backend/tests/test_x.py"
+        migration = "backend/src/tasks/migrations/0002_x.py"
+        for change, refusals, approvals in (
+            (Change("x.sh", ADDED), ["arquivo protegido, desfaça a mudança"], []),
+            (Change("docs/.env", ADDED), ["arquivo que costuma guardar segredo"], []),
+            (Change("frontend/src/x.sh", ADDED), ["tipo de arquivo não permitido no código"], []),
+            (Change(code, ADDED, "\x00"), ["contém caracteres invisíveis ou de controle"], []),
+            (Change(test, MODIFIED), [], ["teste existente alterado"]),
+            (Change("backend/tests/a/conftest.py", ADDED), [], ["controla como os testes rodam"]),
+            (Change(test, ADDED, "pytest.skip()"), [], ["teste pulado"]),
+            (Change(code, ADDED, "# noqa"), [], ["aviso de verificação silenciado"]),
+            (Change(code, ADDED, "x = eval(y)"), [], ["usa recurso perigoso (eval()"]),
+            (
+                Change(migration, ADDED, "DROP"),
+                [],
+                ["migration que pode alterar ou perder dados"],
+            ),
+        ):
+            with self.subTest(change=change):
+                result = inspect_changes([change])
+                self.assertEqual(result.refusals, tuple(f"{change.path}: {r}" for r in refusals))
+                self.assertEqual(result.approvals, tuple(f"{change.path}: {a}" for a in approvals))
+
+    def test_a_refusal_does_not_hide_the_next_file(self) -> None:
+        last = Change("verificar.sh", MODIFIED)
+        for first in (
+            Change("x.sh", ADDED),
+            Change("docs/.env", ADDED),
+            Change("frontend/src/x.sh", ADDED),
+            Change("backend/src/tasks/x.py", ADDED, "\x00"),
+        ):
+            with self.subTest(first=first):
+                self.assertEqual(len(inspect_changes([first, last]).refusals), 2)
+
+    def test_sensitive_slice_says_why(self) -> None:
+        result = inspect_changes([], sensitive_slice=True)
+        self.assertEqual(result.approvals, ("a fatia foi marcada como sensível no plano",))
+
+    def test_criteria_and_slices_carry_the_words_of_the_order(self) -> None:
+        accept = {"id": "C1", "dado": "a", "quando": "b", "entao": "c"}
+        error = {"situacao": "d", "resposta": "e"}
+        feature = {"id": "F1", "criterios_de_aceite": [accept], "casos_de_erro": [error]}
+        self.assertEqual(
+            criteria_of({"funcionalidades": [feature]}),
+            {"F1-C1": "Dado a, quando b, então c.", "F1-E1": "Quando d, então e."},
+        )
+        [item] = slices_of({"fatias": [make_slice(sensivel=True)]})
+        self.assertEqual((item.title, item.sensitive), ("Criar tarefa", True))
+
+    def test_network_list_and_its_problems(self) -> None:
+        text = "example.com # motivo\n\n# só comentário\napi.example.com\n"
+        self.assertEqual(hosts_of(text), ["example.com", "api.example.com"])
+        self.assertEqual(host_problems(["github.com"]), ["github.com: destino proibido na oficina"])
+
+
 class AssemblyTest(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
@@ -316,8 +385,15 @@ class AssemblyTest(unittest.TestCase):
         while self.line.open_task("S1").station != station:
             self.step()
 
-    def progress(self) -> dict[str, Any]:
-        return self.state.load()["slices"]["S1"]
+    def until_stopped(self, reason: str) -> None:
+        self.until("construir")
+        with self.assertRaisesRegex(LineStopped, reason):
+            self.step()
+
+    def progress(self) -> Progress:
+        run = self.state.load()
+        assert run
+        return run.slices["S1"]
 
     def test_goes_from_order_to_pull_request(self) -> None:
         self.start()
@@ -355,7 +431,7 @@ class AssemblyTest(unittest.TestCase):
             self.line.check("S1")
         self.line.approve("S1", "fiz à mão")
         self.line.check("S1")
-        self.assertEqual(self.progress()["station"], "revisar-correcao")
+        self.assertEqual(self.progress().station, "revisar-correcao")
 
     def test_change_after_the_workshop_needs_approval(self) -> None:
         self.start()
@@ -407,6 +483,11 @@ class AssemblyTest(unittest.TestCase):
                 task = self.line.open_task("S1")
                 self.assertEqual(task.station, station)
         self.assertNotIn("vaza dados", task.instructions)
+
+    def test_slice_marked_as_sensitive_in_the_plan_needs_approval(self) -> None:
+        self.fake.answers["fatiar"] = {"fatias": [make_slice(sensivel=True)]}
+        self.start()
+        self.until_stopped("marcada como sensível")
 
     def test_failed_security_item_goes_back(self) -> None:
         self.start()
@@ -493,7 +574,7 @@ class TaskFoldersTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         self.tasks = TaskFolders(lambda: self.root)
-        self.task = Task("revisar-seguranca", 1, "faça", "revisao")
+        self.task = Task(Station.REVIEW_SECURITY, 1, "faça", "revisao")
         self.tasks.open(self.task)
         self.path = self.tasks.folder(self.task) / "saida" / "resposta.json"
 
@@ -531,7 +612,7 @@ class ToolFolderTest(unittest.TestCase):
     def assert_refused(self, reason: str, service: Path = Path("/servico")) -> None:
         workshop = ContainerWorkshop(service, self.tool, lambda: self.tool, lambda _: self.tool)
         with self.assertRaisesRegex(LineStopped, reason):
-            workshop.run(Task("construir", 1, ""))
+            workshop.run(Task(Station.BUILD, 1, ""))
 
     def test_refuses_tool_outside_the_standard(self) -> None:
         (self.tool / "rede").write_text("*.example.com\n")
@@ -567,10 +648,10 @@ class LeakTest(unittest.TestCase):
                 path = self.root / name
                 path.write_bytes(content)
                 with self.assertRaisesRegex(LineStopped, "Revogue") as stopped:
-                    self.workshop.refuse_leaks(Task("construir", 1, ""), [value])
+                    self.workshop.refuse_leaks(Task(Station.BUILD, 1, ""), [value])
                 self.assertNotIn(value.decode(), str(stopped.exception))
                 path.unlink()
-        self.workshop.refuse_leaks(Task("construir", 1, ""), [value])
+        self.workshop.refuse_leaks(Task(Station.BUILD, 1, ""), [value])
 
     def test_what_the_tool_prints_is_redacted(self) -> None:
         output = io.StringIO()
@@ -589,21 +670,50 @@ class LeakTest(unittest.TestCase):
             (tool / name).touch()
         (tool / "segredos").symlink_to(self.root / "saida")
         with self.assertRaisesRegex(LineStopped, "link"):
-            self.workshop.run(Task("construir", 1, ""))
+            self.workshop.run(Task(Station.BUILD, 1, ""))
 
 
 class SummaryTest(unittest.TestCase):
     def test_plan_and_slices_are_separate(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             state = FileState(Path(folder))
-            state.save({"slices": {"S1": {"attempt": 2, "station": "construir"}}})
+            state.save(Run({}, True, {"S1": Progress(Station.BUILD, attempt=2)}))
             state.record("fatiar", None, "ok")
             state.record("verificar", "S1", "falhou")
+            state.record("construir", "S1", "feita na oficina", 100)
+            state.record("construir", "S1", "feita na oficina", 20)
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 show_summary(state)
         rows = [line.split() for line in output.getvalue().splitlines()[1:]]
-        self.assertEqual(rows, [["-", "0", "0", "0", "plano"], ["S1", "2", "1", "0", "construir"]])
+        self.assertEqual(
+            rows, [["-", "0", "0", "0", "-", "plano"], ["S1", "2", "1", "0", "120", "construir"]]
+        )
+
+
+class StateTest(unittest.TestCase):
+    def test_survives_an_interruption_and_refuses_an_invalid_file(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            state = FileState(Path(folder))
+            self.assertIsNone(state.load())
+            progress = Progress(
+                Station.BUILD,
+                presented=Presented("a", "b", blocks=True),
+                approvals={"c": Approval("d", "e")},
+            )
+            run = Run({"fatias": []}, True, {"S1": progress})
+            state.save(run)
+            self.assertEqual(state.load(), run)
+            file = Path(folder) / "estado.json"
+            for wrong in (
+                file.read_text().replace("construir", "publicar"),
+                "{}",
+                "x",
+                '{"plan": {}, "approved": true, "slices": 1}',
+            ):
+                file.write_text(wrong)
+                with self.assertRaisesRegex(LineStopped, "Estado ilegível"):
+                    state.load()
 
 
 class CreateServiceTest(unittest.TestCase):
@@ -638,7 +748,8 @@ class WorkspaceTest(unittest.TestCase):
         }
         previous = dict(os.environ)
         os.environ.update(identity)
-        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(previous)))
+        self.addCleanup(os.environ.update, previous)
+        self.addCleanup(os.environ.clear)
         for command in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "início"]):
             subprocess.run(["git", "-C", str(self.service), *command], check=True)
         self.workspace = GitWorkspace(self.service, root / "runs")

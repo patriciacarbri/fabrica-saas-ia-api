@@ -34,9 +34,13 @@ os dados locais.
 ./verificar.sh
 ```
 
-Roda estilo, análise de segurança do código, tipos, testes, contrato, subida
+Roda estilo, análise de segurança do código, tipos, código morto, testes, contrato, subida
 completa e busca de segredos, dependências vulneráveis e quebra de contrato em
 relação à `main`. O CI executa este mesmo arquivo.
+
+Os testes também conferem os limites de importação, enviam entradas inesperadas a toda rota do
+contrato, alteram as regras de permissão para ver se algum teste percebe e percorrem o caminho
+principal em um navegador real.
 
 `avisos-sonar.sh` acusa os avisos que o SonarQube Cloud já apontou antes. Se surgir
 um novo no PR, corrija a causa e acrescente a regra ali.
@@ -58,6 +62,7 @@ backend/src/shared          contexto de acesso ao banco e segurança por linha
 backend/src/accounts        usuário (cadastro e login são do django-allauth)
 backend/src/organizations   domain, application e adapters (hexagonal)
 backend/src/audit           registro de auditoria
+browser/                    teste do caminho principal em um navegador real
 contract/openapi.json       contrato da API, gerado do backend
 database/                   criação dos papéis do banco
 frontend/src                components, layout, hooks, contexts, modules, pages,

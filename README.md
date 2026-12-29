@@ -94,9 +94,9 @@ morto ou API legada, para que agentes não copiem padrões errados.
 
 | Regra | Situação | Evidência ou lacuna |
 |---|---|---|
-| Tipagem que impede estados inválidos | 🟡 | O molde exige tipos no backend e usa TypeScript estrito. A linha não tem verificação de tipos e guarda o andamento da fatia em um dicionário livre |
-| Módulos profundos, interfaces claras | 🟡 | Domínio, portas e adaptadores separados. O cliente do frontend é gerado do contrato. Nada mede a profundidade |
-| Sem código morto nem API legada | 🟡 | Uma varredura pontual achou um campo sem uso, já removido. No CI, só imports e variáveis locais sem uso são acusados |
+| Tipagem que impede estados inválidos | ✅ | Tipos exigidos no CI na linha (modo estrito), no backend e no frontend. O andamento da fatia tem tipos próprios. Pedido e plano são validados por esquema na entrada |
+| Módulos profundos, interfaces claras | 🟡 | Domínio, portas e adaptadores separados, com limites verificados. O cliente do frontend é gerado do contrato. Nada mede a profundidade |
+| Sem código morto nem API legada | ✅ | O CI acusa código sem uso na linha, no backend e no frontend |
 
 ### 2. Regras determinísticas
 
@@ -105,9 +105,9 @@ regula, o resultado fica mais previsível e o consumo de tokens cai.
 
 | Regra | Situação | Evidência ou lacuna |
 |---|---|---|
-| Lints personalizados | 🟡 | Porteiro, `avisos-sonar.sh`, teste de rotas e teste de tabelas sem isolamento. O código da linha não passa por lint no CI |
-| Limites de importação | ❌ | A arquitetura hexagonal é só convenção: nada acusa um `domain` que importe o framework |
-| Menos consumo de tokens | ❌ | Não é medido |
+| Lints personalizados | ✅ | Porteiro, `avisos-sonar.sh`, `segredos.sh`, teste de rotas e teste de tabelas sem isolamento. A linha também passa por lint no CI |
+| Limites de importação | ✅ | `test_boundaries.py`, na linha e no backend, e lint por camada no frontend. Valem para toda aplicação nova, sem configurar nada |
+| Menos consumo de tokens | 🟡 | A ferramenta pode informar o consumo, e `resumo` o soma por fatia. Falta medir uma fatia real |
 
 ### 3. Teste do comportamento real
 
@@ -116,11 +116,11 @@ fuzzing e testes de mutação.
 
 | Regra | Situação | Evidência ou lacuna |
 |---|---|---|
-| Integração em primeiro lugar | 🟡 | No backend do molde, 44 dos 48 testes não são de domínio puro e usam a aplicação ou o PostgreSQL real. Os testes da linha usam, em boa parte, objetos simulados |
-| Ponta a ponta | 🟡 | Os cenários reservados usam o serviço no ar, por HTTP. Falta teste no navegador |
-| Baseados em propriedades | ❌ | Não há |
-| Fuzzing | ❌ | Não há |
-| Mutação | ❌ | Não há |
+| Integração em primeiro lugar | 🟡 | No molde, a maioria dos testes usa a aplicação e o PostgreSQL real. Os testes da linha ainda usam, em boa parte, objetos simulados |
+| Ponta a ponta | ✅ | Um navegador real cria conta, organização e convite no CI. Os cenários reservados cobrem cada fatia por HTTP |
+| Baseados em propriedades | ✅ | Porteiro, plano, revisão e rede, na linha. Permissões, no molde |
+| Fuzzing | ✅ | Toda rota do contrato recebe entradas inesperadas no CI, inclusive as rotas futuras |
+| Mutação | 🟡 | O CI altera as travas da linha e as regras de permissão do molde, uma a uma, e reprova se nenhum teste perceber. A separação entre clientes ainda não entra |
 
 ### 4. Instruções para agentes só onde a máquina não alcança
 
@@ -130,8 +130,8 @@ comprove melhora no resultado. Sem melhora comprovada, ela sai.
 
 | Regra | Situação | Evidência ou lacuna |
 |---|---|---|
-| Só o que a máquina não alcança | 🟡 | `CLAUDE.md` e os textos de `linha/assembly/tarefas/` são curtos, mas repetem regras que o porteiro já garante |
-| Benchmark que comprove melhora | ❌ | Não há. Depende das primeiras fatias reais |
+| Só o que a máquina não alcança | 🟡 | Os textos são curtos, mas `linha/assembly/tarefas/` ainda repete regras que o porteiro garante. O corte depende do benchmark |
+| Benchmark que comprove melhora | 🟡 | `python3 -m linha.benchmark` compara o resultado com e sem cada instrução. Testado com uma ferramenta de mentira. Falta rodar com uma real |
 
 As lacunas estão em `docs/PROXIMOS_PASSOS.md`. Uma linha só muda para ✅ no PR que trouxer a
 verificação correspondente.

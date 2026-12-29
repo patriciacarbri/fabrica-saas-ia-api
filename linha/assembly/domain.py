@@ -3,7 +3,7 @@
 import re
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from fnmatch import fnmatchcase
 from typing import Any
@@ -33,6 +33,54 @@ class Slice:
     criteria: tuple[str, ...]
     sensitive: bool
     raw: dict[str, Any]
+
+
+class Station(StrEnum):
+    PLAN = "fatiar"
+    TESTS = "testes"
+    SCENARIOS = "cenarios"
+    BUILD = "construir"
+    REVIEW_CORRECTNESS = "revisar-correcao"
+    REVIEW_SECURITY = "revisar-seguranca"
+
+
+@dataclass(frozen=True)
+class Presented:
+    """What made the line stop, waiting for Patricia."""
+
+    content: str
+    what: str
+    # Set when the slice failed too many times: nothing continues before the approval.
+    blocks: bool = False
+
+
+@dataclass(frozen=True)
+class Approval:
+    what: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class Progress:
+    station: Station = Station.TESTS
+    attempt: int = 1
+    feedback: str = ""
+    # Seals of the work folder: before the task, and as the workshop left it.
+    known: str | None = None
+    sealed: str | None = None
+    presented: Presented | None = None
+    approvals: dict[str, Approval] = field(default_factory=dict)
+    verified: str | None = None
+    pull_request: str | None = None
+
+
+@dataclass(frozen=True)
+class Run:
+    """The slices only exist after a plan, and the plan only counts once approved."""
+
+    plan: dict[str, Any]
+    approved: bool = False
+    slices: dict[str, Progress] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -142,9 +190,7 @@ RISKY_MIGRATION = re.compile(
     r"|RunSQL|RunPython|SeparateDatabaseAndState)\b|\b(DROP|TRUNCATE|DISABLE)\b"
 )
 # Characters that make a person read something different from what the machine executes.
-HIDDEN_TEXT = re.compile(
-    r"[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]"
-)
+HIDDEN_TEXT = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
 RISKY_CODE = re.compile(
     r"auth\s*=\s*(None|\[\])|csrf_exempt|mark_safe|\b(eval|exec|__import__)\(|\bnew Function\b"
     r"|\b(subprocess|importlib|pickle|marshal|ctypes)\b|os\.(system|popen|environ|getenv|exec|spawn)"

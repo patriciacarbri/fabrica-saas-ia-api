@@ -67,3 +67,25 @@ Guarde essa pasta em outro repositório privado:
 cd ~/projetos/<servico>-cenarios && git init -b main && git add . && git commit -m "Cenários"
 gh repo create <servico>-cenarios --private --source . --push
 ```
+
+## Verificar a linha
+
+```bash
+python3 -m pip install --require-hashes -r linha/requirements-dev.txt   # em um ambiente virtual
+python3 -m unittest discover -s linha/tests -t .
+ruff check linha oficina && ruff format --check linha oficina && mypy && vulture
+linha/mutacao.sh   # altera cada trava e confere se algum teste percebe
+```
+
+## Instruções que valem a pena
+
+Uma instrução para agentes só fica se comprovar melhora. Com a fatia na primeira tentativa de
+construir:
+
+```bash
+python3 -m linha.benchmark ../<servico> S1 <numero> --ferramenta <pasta>
+```
+
+A linha constrói a fatia cinco vezes com a instrução e cinco sem, julga cada resultado com as
+mesmas travas e diz se a diferença pode ser acaso. São dez execuções da ferramenta: confira o
+custo antes. `--help` lista as instruções e os números.

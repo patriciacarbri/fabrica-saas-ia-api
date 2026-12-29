@@ -21,24 +21,18 @@ A etapa C só fica pronta quando uma fatia for do pedido ao PR com uma ferrament
 ## O que ainda falta no molde
 
 - Exclusão de conta a pedido da pessoa (LGPD). Hoje só é possível desativar.
-- Teste no navegador dentro do CI. Foi executado à mão na etapa B.
 - Segundo fator de autenticação.
 
 ## Lacunas dos princípios de engenharia
 
-Ordem sugerida. As regras e a situação de cada uma estão no `README.md`.
+A situação de cada regra está no `README.md`. O que ainda falta:
 
-1. Limites de importação entre `domain`, `application` e `adapters`, na linha e no molde.
-2. Tipos e lint da linha no CI, e andamento da fatia com tipos no lugar do dicionário livre.
-3. Verificação de código morto no CI.
-4. Testes baseados em propriedades no porteiro e nas permissões do molde.
-5. Fuzzing da API a partir do contrato OpenAPI.
-6. Teste no navegador dos fluxos críticos.
-7. Testes de mutação no porteiro e na separação entre clientes.
-8. Benchmark das instruções para agentes, com fatias reais. Depois, cortar o que não melhora
-   o resultado.
-
-Cada ferramenta nova exige uma decisão em `docs/decisoes/`.
+1. Rodar `python3 -m linha.benchmark` com uma ferramenta real e cortar as instruções sem
+   melhora comprovada. Depende dos itens 2 a 4 acima.
+2. Medir o consumo de tokens em uma fatia real.
+3. Testes de mutação na separação entre clientes. Cada alteração exige o banco, e hoje isso
+   deixaria o CI lento demais.
+4. Trocar objetos simulados por integração real nos testes da linha.
 
 ## Para retomar
 

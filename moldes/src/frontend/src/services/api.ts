@@ -6,7 +6,6 @@ import { withCsrf } from './csrf'
 export type Profile = components['schemas']['ProfileOut']
 export type Organization = components['schemas']['OrganizationOut']
 export type Member = components['schemas']['MemberOut']
-export type Invitation = components['schemas']['InvitationOut']
 export type AuditEvent = components['schemas']['AuditEventOut']
 export type Role = components['schemas']['Role']
 

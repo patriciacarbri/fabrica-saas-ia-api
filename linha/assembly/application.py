@@ -5,14 +5,19 @@ receives the same folder, and the result passes through the same checks.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from linha.assembly.domain import (
     MAX_ATTEMPTS,
     SECURITY_ITEMS,
+    Approval,
     Change,
+    Presented,
+    Progress,
+    Run,
     Slice,
+    Station,
     blocking_findings,
     criteria_of,
     failed_items,
@@ -23,9 +28,6 @@ from linha.assembly.domain import (
     review_problems,
     slices_of,
 )
-
-PLAN, TESTS, SCENARIOS, BUILD = "fatiar", "testes", "cenarios", "construir"
-REVIEWS = ("revisar-correcao", "revisar-seguranca")
 
 
 class LineStopped(Exception):
@@ -42,7 +44,7 @@ class CheckResult:
 class Task:
     """Only tests and construction may write in the service. The others answer in a schema."""
 
-    station: str
+    station: Station
     attempt: int
     instructions: str
     schema: str | None = None
@@ -56,6 +58,7 @@ class Tasks(Protocol):
     def open(self, task: Task) -> None: ...
     def answer(self, task: Task) -> dict[str, Any]: ...
     def seal(self, task: Task) -> str: ...
+    def tokens(self, task: Task) -> int | None: ...
     def close(self, task: Task) -> None: ...
 
 
@@ -88,9 +91,11 @@ class ReservedScenarios(Protocol):
 
 
 class State(Protocol):
-    def load(self) -> dict[str, Any]: ...
-    def save(self, state: dict[str, Any]) -> None: ...
-    def record(self, station: str, slice_id: str | None, result: str) -> None: ...
+    def load(self) -> Run | None: ...
+    def save(self, run: Run) -> None: ...
+    def record(
+        self, station: str, slice_id: str | None, result: str, tokens: int | None = None
+    ) -> None: ...
 
 
 class Delivery(Protocol):
@@ -118,11 +123,12 @@ class Assembly:
     # --- Plan ----------------------------------------------------------------------------------
 
     def _plan_task(self) -> Task:
-        if self._ports.state.load().get("approved"):
+        run = self._ports.state.load()
+        if run and run.approved:
             raise LineStopped("O plano já foi aprovado. As fatias não mudam depois disso.")
         self._ports.workspace.open("plano")
         text = self._ports.render("fatiar", criterios=self._criteria, pedido=self._order)
-        return Task(PLAN, 1, text, "plano")
+        return Task(Station.PLAN, 1, text, "plano")
 
     def _check_plan(self) -> str:
         task = self._plan_task()
@@ -130,15 +136,15 @@ class Assembly:
         problems = find_plan_problems(plan, self._order)
         if problems:
             raise LineStopped("O plano tem problemas:\n- " + "\n- ".join(problems))
-        self._ports.state.save({"plan": plan, "approved": False, "slices": {}})
-        self._ports.state.record(PLAN, None, "ok")
+        self._ports.state.save(Run(plan))
+        self._ports.state.record(Station.PLAN, None, "ok")
         return "Plano dentro do padrão. Falta a sua aprovação."
 
     def approve_plan(self) -> None:
-        state = self._ports.state.load()
-        if "plan" not in state:
+        run = self._ports.state.load()
+        if not run:
             raise LineStopped("Ainda não há plano. Comece pela tarefa de fatiar.")
-        self._ports.state.save(state | {"approved": True})
+        self._ports.state.save(replace(run, approved=True))
         self._ports.workspace.open("plano")
         self._ports.workspace.discard()
 
@@ -153,35 +159,36 @@ class Assembly:
     def work(self, slice_id: str | None, workshop: Workshop) -> Task:
         task = self.open_task(slice_id)
         # Otherwise an edit made outside would be sealed by a tool that did nothing.
-        untouched = not slice_id or self._ports.workspace.seal() == self._open(slice_id)[1]["known"]
+        untouched = not slice_id or self._ports.workspace.seal() == self._open(slice_id)[1].known
         workshop.run(task)
         if slice_id and untouched:
             self._update(slice_id, sealed=self._seal(task))
         elif slice_id:
             self._ports.say("Os arquivos já tinham sido alterados fora da oficina.")
-        self._ports.state.record(task.station, slice_id, "feita na oficina")
+        tokens = self._ports.tasks.tokens(task)
+        self._ports.state.record(task.station, slice_id, "feita na oficina", tokens)
         return task
 
     def _slice_task(self, slice_id: str) -> Task:
         item, progress = self._open(slice_id)
-        if progress.get("pull_request"):
-            raise LineStopped(f"A fatia já foi entregue: {progress['pull_request']}")
-        if progress.get("blocked"):
+        if progress.pull_request:
+            raise LineStopped(f"A fatia já foi entregue: {progress.pull_request}")
+        if progress.presented and progress.presented.blocks:
             raise LineStopped(
                 f"A fatia {slice_id} falhou {MAX_ATTEMPTS} vezes e espera a sua aprovação para "
-                f"continuar. Último motivo:\n{progress['feedback']}"
+                f"continuar. Último motivo:\n{progress.feedback}"
             )
         self._ports.workspace.open(slice_id)
-        if "known" not in progress:
+        if progress.known is None:
             self._update(slice_id, known=self._ports.workspace.seal())
-        station, attempt = progress.get("station", TESTS), progress.get("attempt", 1)
+        station, attempt = progress.station, progress.attempt
         common = {"fatia": item.raw, "criterios": self._texts(item)}
-        if station == TESTS:
+        if station is Station.TESTS:
             return Task(station, attempt, self._ports.render("testes", **common))
-        if station == SCENARIOS:
+        if station is Station.SCENARIOS:
             return Task(station, attempt, self._ports.render("cenarios", **common), "cenarios")
-        if station == BUILD:
-            feedback = progress.get("feedback") or "Primeira tentativa."
+        if station is Station.BUILD:
+            feedback = progress.feedback or "Primeira tentativa."
             text = self._ports.render("construir", retorno=feedback, **common)
             return Task(station, attempt, text)
         text = self._ports.render(
@@ -202,15 +209,15 @@ class Assembly:
         item, progress = self._open(slice_id)
         answer = self._ports.tasks.answer(task) if task.schema else {}
         seal = self._seal(task)
-        if progress.get("sealed") != seal:
+        if progress.sealed != seal:
             reason = f"a tarefa {task.station} foi feita ou alterada fora da oficina restrita"
             self._require_approval(item, f"{task.station}:{seal}", [reason])
 
-        if task.station == TESTS:
+        if task.station is Station.TESTS:
             message = self._check_tests(item)
-        elif task.station == SCENARIOS:
+        elif task.station is Station.SCENARIOS:
             message = self._check_scenarios(item, answer)
-        elif task.station == BUILD:
+        elif task.station is Station.BUILD:
             message = self._check_build(item)
         else:
             message = self._check_review(item, task.station, answer)
@@ -222,13 +229,11 @@ class Assembly:
         if not reason.strip():
             raise LineStopped("Escreva o motivo da aprovação. Ele aparece no PR.")
         _, progress = self._open(slice_id)
-        presented = progress.get("presented")
+        presented = progress.presented
         if not presented:
             raise LineStopped("Esta fatia não está esperando aprovação.")
-        approvals = progress.get("approvals", {}) | {
-            presented["content"]: {"what": presented["what"], "reason": reason}
-        }
-        self._update(slice_id, approvals=approvals, presented=None, blocked=False)
+        approval = {presented.content: Approval(presented.what, reason)}
+        self._update(slice_id, approvals=progress.approvals | approval, presented=None)
         self._ports.state.record("aprovar", slice_id, reason)
 
     def _check_tests(self, item: Slice) -> str:
@@ -238,14 +243,14 @@ class Assembly:
         if problems:
             raise LineStopped("Os testes não foram aceitos:\n- " + "\n- ".join(problems))
         self._ports.workspace.commit(f"test: define os testes da fatia {item.id}")
-        return self._advance(item, TESTS, SCENARIOS)
+        return self._advance(item, Station.TESTS, Station.SCENARIOS)
 
     def _check_scenarios(self, item: Slice, answer: dict[str, Any]) -> str:
         scenarios = answer["cenarios"]
         if {scenario["criterio"] for scenario in scenarios} != set(item.criteria):
             raise LineStopped("Os cenários reservados não cobrem exatamente os critérios da fatia.")
         self._ports.reserved.save(item.id, scenarios)
-        return self._advance(item, SCENARIOS, BUILD)
+        return self._advance(item, Station.SCENARIOS, Station.BUILD)
 
     def _check_build(self, item: Slice) -> str:
         # First of all, because the next steps execute files that came from the work folder.
@@ -267,31 +272,31 @@ class Assembly:
             lines = [f"[{c}] {self._criteria[c]}" for c in failed]
             return self._fail("reservados", item, "Critérios não atendidos:\n" + "\n".join(lines))
         self._update(item.id, verified=self._ports.workspace.fingerprint(()))
-        return self._advance(item, BUILD, REVIEWS[0])
+        return self._advance(item, Station.BUILD, Station.REVIEW_CORRECTNESS)
 
-    def _check_review(self, item: Slice, station: str, answer: dict[str, Any]) -> str:
+    def _check_review(self, item: Slice, station: Station, answer: dict[str, Any]) -> str:
         problems = review_problems(self._review_items(item, station), answer["itens"])
         if problems:
             raise LineStopped("A revisão está incompleta:\n- " + "\n- ".join(problems))
         serious = failed_items(answer["itens"]) + blocking_findings(answer["achados"])
         if serious:
             return self._fail(station, item, "\n".join(serious))
-        if station != REVIEWS[-1]:
-            return self._advance(item, station, REVIEWS[REVIEWS.index(station) + 1])
+        if station is Station.REVIEW_CORRECTNESS:
+            return self._advance(item, station, Station.REVIEW_SECURITY)
         return self._deliver(item)
 
     def _deliver(self, item: Slice) -> str:
         progress = self._open(item.id)[1]
-        if self._ports.workspace.fingerprint(()) != progress["verified"]:
-            self._update(item.id, station=BUILD)
+        if self._ports.workspace.fingerprint(()) != progress.verified:
+            self._update(item.id, station=Station.BUILD)
             raise LineStopped("O código mudou depois de verificado. Confira a construção de novo.")
-        approvals = [f"- {a['what']}: {a['reason']}" for a in progress.get("approvals", {}).values()]
+        approvals = [f"- {a.what}: {a.reason}" for a in progress.approvals.values()]
         self._ports.workspace.commit(f"feat: {item.title}")
         body = self._ports.render(
             "pr",
             fatia=item.raw,
             criterios=self._texts(item),
-            tentativas=str(progress.get("attempt", 1)),
+            tentativas=str(progress.attempt),
             aprovacao="\n".join(approvals) or "Nenhuma foi necessária.",
         )
         url = self._ports.delivery.open_pull_request(item, body)
@@ -301,23 +306,23 @@ class Assembly:
 
     # --- Helpers -----------------------------------------------------------------------------
 
-    def _review_items(self, item: Slice, station: str) -> dict[str, str]:
-        return self._texts(item) if station == REVIEWS[0] else SECURITY_ITEMS
+    def _review_items(self, item: Slice, station: Station) -> dict[str, str]:
+        return self._texts(item) if station is Station.REVIEW_CORRECTNESS else SECURITY_ITEMS
 
     def _seal(self, task: Task) -> str:
         return f"{self._ports.workspace.seal()}:{self._ports.tasks.seal(task)}"
 
     def _require_approval(self, item: Slice, content: str, reasons: list[str]) -> None:
-        if content in self._open(item.id)[1].get("approvals", {}):
+        if content in self._open(item.id)[1].approvals:
             return
-        self._update(item.id, presented={"content": content, "what": "; ".join(reasons)})
+        self._update(item.id, presented=Presented(content, "; ".join(reasons)))
         self._ports.state.record("porteiro", item.id, "espera aprovação")
         raise LineStopped("Esta fatia precisa da sua aprovação:\n- " + "\n- ".join(reasons))
 
     def _texts(self, item: Slice) -> dict[str, str]:
         return {c: self._criteria[c] for c in item.criteria}
 
-    def _advance(self, item: Slice, station: str, following: str) -> str:
+    def _advance(self, item: Slice, station: Station, following: Station) -> str:
         known = self._ports.workspace.seal()
         self._update(item.id, station=following, known=known, sealed=None, presented=None)
         self._ports.state.record(station, item.id, "ok")
@@ -326,11 +331,11 @@ class Assembly:
     def _fail(self, station: str, item: Slice, reason: str) -> str:
         """Send the slice back to construction, or to Patricia after too many attempts."""
         self._ports.state.record(station, item.id, "falhou")
-        attempt = self._open(item.id)[1].get("attempt", 1)
+        attempt = self._open(item.id)[1].attempt
         feedback = f"Estação {station}:\n{reason}"
         self._update(
             item.id,
-            station=BUILD,
+            station=Station.BUILD,
             attempt=attempt + 1,
             feedback=feedback,
             known=self._ports.workspace.seal(),
@@ -339,21 +344,23 @@ class Assembly:
         )
         if attempt % MAX_ATTEMPTS == 0:
             what = f"continuar depois de {attempt} tentativas"
-            presented = {"content": f"tentativas:{attempt}", "what": what}
-            self._update(item.id, blocked=True, presented=presented)
+            presented = Presented(f"tentativas:{attempt}", what, blocks=True)
+            self._update(item.id, presented=presented)
             raise LineStopped(f"A fatia {item.id} falhou {MAX_ATTEMPTS} vezes. Motivo:\n{feedback}")
         return f"Não passou. Volta para construir, tentativa {attempt + 1}.\n{feedback}"
 
-    def _open(self, slice_id: str) -> tuple[Slice, dict[str, Any]]:
-        state = self._ports.state.load()
-        if not state.get("approved"):
+    def _open(self, slice_id: str) -> tuple[Slice, Progress]:
+        run = self._ports.state.load()
+        if not run or not run.approved:
             raise LineStopped("O plano ainda não foi aprovado.")
-        for item in slices_of(state["plan"]):
+        for item in slices_of(run.plan):
             if item.id == slice_id:
-                return item, state["slices"].get(slice_id, {})
+                return item, run.slices.get(slice_id, Progress())
         raise LineStopped(f"A fatia {slice_id} não existe no plano.")
 
     def _update(self, slice_id: str, **values: Any) -> None:
-        state = self._ports.state.load()
-        state["slices"][slice_id] = state["slices"].get(slice_id, {}) | values
-        self._ports.state.save(state)
+        run = self._ports.state.load()
+        if not run:
+            raise LineStopped("Ainda não há plano. Comece pela tarefa de fatiar.")
+        progress = replace(run.slices.get(slice_id, Progress()), **values)
+        self._ports.state.save(replace(run, slices=run.slices | {slice_id: progress}))

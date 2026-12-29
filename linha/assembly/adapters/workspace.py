@@ -22,6 +22,7 @@ def git(folder: Path, *arguments: str) -> str:
     result = subprocess.run(
         ["git", "-C", str(folder), "-c", "core.quotePath=false", *arguments],
         capture_output=True,
+        check=False,
     )
     if result.returncode:
         reason = result.stderr.decode(errors="replace").strip()
@@ -99,7 +100,9 @@ class GitWorkspace:
 
     def _changes(self) -> list[Change]:
         kinds = {"A": ChangeKind.ADDED, "D": ChangeKind.DELETED}
-        fields = git(self.clone, "diff", "--cached", "--no-renames", "--name-status", "-z").split("\0")
+        fields = git(self.clone, "diff", "--cached", "--no-renames", "--name-status", "-z").split(
+            "\0"
+        )
         changes = []
         for status, path in zip(fields[::2], fields[1::2], strict=False):
             diff = git(self.clone, "diff", "--cached", "--unified=0", "--", f":(literal){path}")

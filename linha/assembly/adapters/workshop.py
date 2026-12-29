@@ -166,7 +166,12 @@ def run_redacted(command: list[str], environment: dict[str, str], values: list[b
         errors="replace",
     ) as process:
         expired = threading.Event()
-        timer = threading.Timer(TIMEOUT_SECONDS, lambda: (expired.set(), process.kill()))
+
+        def expire() -> None:
+            expired.set()
+            process.kill()
+
+        timer = threading.Timer(TIMEOUT_SECONDS, expire)
         timer.start()
         try:
             for line in process.stdout or ():
@@ -181,6 +186,6 @@ def run_redacted(command: list[str], environment: dict[str, str], values: list[b
 
 def _build(image: str, folder: Path, *arguments: str) -> None:
     command = ["docker", "build", "--quiet", "--tag", image, *arguments, str(folder)]
-    result = subprocess.run(command, capture_output=True, text=True)
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
     if result.returncode:
         raise LineStopped(f"A imagem {image} não foi criada:\n{result.stderr[-3000:]}")

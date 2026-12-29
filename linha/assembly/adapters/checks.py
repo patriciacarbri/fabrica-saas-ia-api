@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -30,7 +31,12 @@ class ServiceChecks:
             "BASE_REF": "origin/main",
         }
         result = subprocess.run(
-            ["./verificar.sh"], cwd=self._clone(), env=environment, capture_output=True, text=True
+            ["./verificar.sh"],
+            cwd=self._clone(),
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         return CheckResult(result.returncode == 0, (result.stdout + result.stderr)[-12000:])
 
@@ -50,13 +56,11 @@ class ServiceChecks:
         up = [*compose, "up", "--build", "--wait", "--wait-timeout", "180"]
         try:
             started = subprocess.run(
-                up, cwd=self._clone(), env=environment, capture_output=True, text=True
+                up, cwd=self._clone(), env=environment, capture_output=True, text=True, check=False
             )
             if started.returncode:
                 raise LineStopped(f"O serviço não subiu:\n{started.stderr[-2000:]}")
-            runner = ScenarioRunner(
-                f"http://localhost:{WEB_PORT}", f"http://localhost:{MAIL_PORT}"
-            )
+            runner = ScenarioRunner(f"http://localhost:{WEB_PORT}", f"http://localhost:{MAIL_PORT}")
             failures = {}
             for file in files:
                 for scenario in yaml.safe_load(file.read_text(encoding="utf-8")):
@@ -65,7 +69,9 @@ class ServiceChecks:
                         failures[f"{file.stem}/{scenario['id']}"] = (scenario["criterio"], reason)
         finally:
             down = [*compose, "down", "--volumes", "--remove-orphans", "--timeout", "2"]
-            subprocess.run(down, cwd=self._clone(), env=environment, capture_output=True)
+            subprocess.run(
+                down, cwd=self._clone(), env=environment, capture_output=True, check=False
+            )
         self._write_report(slice_id, failures)
         return sorted({criterion for criterion, _ in failures.values()})
 
@@ -83,7 +89,7 @@ class ReservedRepository:
     def __init__(self, folder: Path) -> None:
         self._folder = folder
 
-    def save(self, slice_id: str, scenarios: list[dict]) -> None:
+    def save(self, slice_id: str, scenarios: list[dict[str, Any]]) -> None:
         self._folder.mkdir(parents=True, exist_ok=True)
         content = yaml.safe_dump(scenarios, allow_unicode=True, sort_keys=False)
         (self._folder / f"{slice_id}.yaml").write_text(content, encoding="utf-8")

@@ -17,10 +17,12 @@ check backend formato ruff format --check .
 check backend tipos mypy
 check backend migrations python manage.py makemigrations --check --dry-run
 check backend testes pytest
+check backend codigo-morto vulture
 check backend contrato contract_is_current
 check . avisos-do-sonar sh avisos-sonar.sh
 check frontend cliente client_is_current
 check frontend frontend-tipos tsc --noEmit
+check frontend frontend-codigo-morto knip
 check frontend frontend-estilo eslint . --max-warnings 0
 # The dependencies are read-only, and only this loader does not write next to them.
 check frontend frontend-testes vitest run --configLoader runner

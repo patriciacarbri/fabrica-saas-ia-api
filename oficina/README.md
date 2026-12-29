@@ -29,6 +29,7 @@ Dentro da oficina:
 | `/tarefa/esquema.json` | Formato da resposta, quando houver | leitura |
 | `/work` | O serviço | escrita só em `testes` e `construir` |
 | `/saida/resposta.json` | A resposta | escrita |
+| `/saida/consumo.json` | Opcional: `{"tokens": 1200}`. Aparece em `resumo` | escrita |
 | `/run/secrets/<nome>` | Os segredos da própria ferramenta | leitura |
 | `/opt/fabrica/check.sh` | Verificações para rodar antes de terminar | leitura |
 

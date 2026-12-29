@@ -1,0 +1,37 @@
+# Só as verificações do código da fábrica. O molde tem as dele.
+[tool.ruff]
+line-length = 100
+include = ["linha/**/*.py", "oficina/**/*.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "N", "ARG", "ERA", "PL", "RUF", "S"]
+ignore = [
+    "PLR0912", # The gatekeeper and the translator are lists of rules, one branch for each.
+    "PLR2004", # A number next to its meaning is clearer than one more name.
+    "RUF001", "RUF002", "RUF003", # Portuguese text is not ambiguous.
+    "N818", # LineStopped and Refused are decisions, not errors.
+    "S603", "S607", # Running git and docker is the line's job, always without a shell.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"linha/tests/*" = ["ARG", "S101", "S105", "S106"]
+"oficina/testar.py" = ["E402", "PLR0915"]
+
+[tool.mypy]
+strict = true
+files = ["linha", "oficina"]
+cache_dir = "/tmp/mypy-fabrica"
+
+[tool.vulture]
+paths = ["linha", "oficina"]
+min_confidence = 60
+
+[tool.mutmut]
+# As travas: uma mudança aqui que nenhum teste percebe é um teste que falta.
+source_paths = ["linha/"]
+also_copy = ["pedidos"]
+only_mutate = ["linha/assembly/domain.py", "linha/intake/domain.py", "linha/benchmark/domain.py"]
+pytest_add_cli_args_test_selection = [
+    "linha/tests/test_assembly.py", "linha/tests/test_properties.py", "linha/tests/test_intake.py",
+    "linha/tests/test_benchmark.py",
+]

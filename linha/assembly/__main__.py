@@ -12,7 +12,7 @@ from linha.assembly.adapters.files import FileState, GitHubDelivery, TaskFolders
 from linha.assembly.adapters.workshop import ContainerWorkshop
 from linha.assembly.adapters.workspace import GitWorkspace, git
 from linha.assembly.application import Assembly, LineStopped, Ports, Task
-from linha.assembly.domain import criteria_of
+from linha.assembly.domain import Progress, criteria_of
 from linha.intake.__main__ import SCHEMA_PATH
 from linha.intake.adapters import JsonSchemaChecker, YamlOrderReader
 from linha.intake.application import UnreadableOrderError, validate_order
@@ -33,7 +33,7 @@ def read_order(path: Path) -> dict[str, Any]:
         raise LineStopped(f"{path}: {error}") from error
     if violations:
         raise LineStopped(f"Pedido recusado. Rode: python3 -m linha.intake {path}")
-    return reader.read()
+    return dict(reader.read())
 
 
 def create_service(name: str) -> None:
@@ -90,19 +90,20 @@ def show_task(line: Line, task: Task) -> None:
     access = "pode alterar" if task.writable else "só leitura"
     print(f"  Serviço ({access}): {line.workspace.agent_dir}")
     if task.schema:
-        print(f"  Resposta: {folder / 'saida' / 'resposta.json'}, no formato de entrada/esquema.json")
+        print(
+            f"  Resposta: {folder / 'saida' / 'resposta.json'}, no formato de entrada/esquema.json"
+        )
 
 
 def show_plan(service: Path, state: FileState) -> None:
-    content = state.load()
-    if "plan" not in content:
+    run = state.load()
+    if not run:
         raise LineStopped("Ainda não há plano. Comece pela tarefa de fatiar.")
     criteria = criteria_of(read_order(service / ORDER_FILE))
-    print("Plano aprovado" if content["approved"] else "Plano à espera da sua aprovação")
-    for item in content["plan"]["fatias"]:
-        progress = content["slices"].get(item["id"], {})
-        waiting = "espera aprovação" if progress.get("presented") else ""
-        status = progress.get("pull_request") or waiting or progress.get("station", "pendente")
+    print("Plano aprovado" if run.approved else "Plano à espera da sua aprovação")
+    for item in run.plan["fatias"]:
+        progress = run.slices.get(item["id"])
+        status = _status(progress) if progress else "pendente"
         mark = " (sensível)" if item["sensivel"] else ""
         print(f"\n{item['id']}. {item['titulo']}{mark} [{status}]")
         print(f"   {item['objetivo']}")
@@ -112,18 +113,26 @@ def show_plan(service: Path, state: FileState) -> None:
             print(f"   > {route['metodo']} {route['caminho']}: {route['descricao']}")
 
 
+def _status(progress: Progress) -> str:
+    waiting = "espera aprovação" if progress.presented else ""
+    return progress.pull_request or waiting or progress.station
+
+
 def show_summary(state: FileState) -> None:
-    slices = state.load().get("slices", {})
-    print(f"{'fatia':<8}{'construções':>13}{'falhas':>8}{'aprovações':>12}  situação")
+    run = state.load()
+    slices = run.slices if run else {}
+    print(f"{'fatia':<8}{'construções':>13}{'falhas':>8}{'aprovações':>12}{'tokens':>10}  situação")
     entries = state.entries()
     for name in dict.fromkeys(e["fatia"] for e in entries):
         rows = [e for e in entries if e["fatia"] == name]
-        progress = slices.get(name, {})
+        progress = slices.get(name)
         failures = sum(e["resultado"] == "falhou" for e in rows)
-        approvals = len(progress.get("approvals", {}))
-        status = progress.get("pull_request") or progress.get("station", "plano")
-        attempts = progress.get("attempt", 0)
-        print(f"{name or '-':<8}{attempts:>13}{failures:>8}{approvals:>12}  {status}")
+        approvals = len(progress.approvals) if progress else 0
+        used = [e["tokens"] for e in rows if e.get("tokens") is not None]
+        tokens = sum(used) if used else "-"
+        status = _status(progress) if progress else "plano"
+        attempts = progress.attempt if progress else 0
+        print(f"{name or '-':<8}{attempts:>13}{failures:>8}{approvals:>12}{tokens:>10}  {status}")
 
 
 def parse(arguments: list[str] | None) -> argparse.Namespace:
@@ -145,7 +154,9 @@ def parse(arguments: list[str] | None) -> argparse.Namespace:
         return command
 
     task_command("tarefa", "mostra a tarefa atual e onde estão os arquivos")
-    workshop = task_command("oficina", "faz a tarefa atual com uma ferramenta, no container restrito")
+    workshop = task_command(
+        "oficina", "faz a tarefa atual com uma ferramenta, no container restrito"
+    )
     workshop.add_argument("--ferramenta", type=Path, required=True, help="pasta da ferramenta")
     task_command("conferir", "confere a tarefa atual e avança. No fim, abre o PR")
     service_command("plano", "mostra as fatias e a situação de cada uma")
